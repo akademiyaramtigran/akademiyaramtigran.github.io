@@ -128,6 +128,12 @@ const goA = (pg, k) => pg.evaluate(k => document.querySelector('.pano-tile[data-
   await p.evaluate(() => { const i = document.querySelector('input[data-class-ws]'); if (!i.checked) i.click(); });
   await check(p, 'Mamoste Dilovan'); await check(p, 'Elîf Dem');
   ok('Atölye formunda yalnız sınıfsız öğrenciler (1. Sînif\'teki Rojîn yok)', (await p.locator('label', { hasText: 'Rojîn Aram' }).count()) === 0 && (await p.locator('label', { hasText: 'Elîf Dem' }).count()) === 1);
+  await p.locator('input[aria-label="Bigere"]').fill('Rojîn'); await p.waitForTimeout(400);
+  const hiddenTx = await p.evaluate(() => (document.querySelector('[data-cls-hidden]') || {}).textContent || '');
+  ok('Listede çıkmayan öğrenci aranınca NEDEN gösterilir (akademi sınıfında)', hiddenTx.includes('Rojîn Aram') && hiddenTx.includes('1. Sînif'), hiddenTx.slice(0, 200));
+  await p.locator('input[aria-label="Bigere"]').fill('Zzzzyok'); await p.waitForTimeout(300);
+  ok('Hiç eşleşme yoksa uyarı: listede böyle öğrenci yok', (await p.locator('[data-cls-nofound]').count()) === 1);
+  await p.locator('input[aria-label="Bigere"]').fill(''); await p.waitForTimeout(200);
   await clickText(p, '💾 Tomar bike'); await p.waitForTimeout(2000);
   const W = await cls('Hafta Sonu'); const Wid = idOf(W);
   ok('Atölye sınıfı kaydedildi (bölüm sınıfı + atölye işareti)', W && W.fields.kind.stringValue === 'area' && W.fields.area.stringValue === 'muzik' && W.fields.workshop.booleanValue === true && JSON.stringify(W.fields.studentNos).includes('20202699'));
