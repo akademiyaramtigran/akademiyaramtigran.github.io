@@ -451,13 +451,43 @@ exports.studentAttSync = onDocumentWritten("attendance/{id}", async (ev) => {
     rows.slice(i, i + 400).forEach(r => b.set(db.collection("studentAtt").doc(r.id), { ...r.data, updatedAt: FieldValue.serverTimestamp() }));
     await b.commit();
   }
-  // Bildirim: yeni "geç / yok" yazılan öğrencilere
-  const ch = DV.notifyChanges(before, after, today); if (!ch.length) return;
+  // Bildirim: "geç / yok" yazılan öğrencilere — ders bitince (ders sürerken değil)
+  await notifyAttDoc(db, id);
+});
+const istHm = () => new Date().toLocaleTimeString("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit" });
+// Bir yoklama belgesi için bekleyen "geç / yok" bildirimlerini gönderir. Bildirilenler belgede `notified` altında tutulur (çift bildirim yok);
+// ders bitmemişse bir şey yapmaz — ders bitince attNotifySweep ya da düzeltme yazısı tetikler.
+async function notifyAttDoc(db, id) {
+  const ref = db.doc("attendance/" + id), today = DV.istToday(), hm = istHm();
+  const pre = await ref.get(); if (!pre.exists) return;
+  const a0 = pre.data(); const k = DV.lessonKey(id, a0); if (!k || a0.teacherAbsent) return;
+  const lsd = await db.doc("schedule/" + String(a0.lessonFire || k.lessonId)).get();
+  const ended = DV.lessonEnded(lsd.exists ? lsd.data() : null, k.date, today, hm);
+  if (!DV.notifyDue(a0, a0.notified, ended).length) return;
+  // Bildirimi bu çalıştırma sahiplenir (yarış durumunda çift gönderim olmasın)
+  const ch = await db.runTransaction(async (tx) => {
+    const sn = await tx.get(ref); if (!sn.exists) return [];
+    const d = sn.data(); const due = DV.notifyDue(d, d.notified, ended); if (!due.length) return [];
+    const args = []; due.forEach(c => { args.push(new FieldPath("notified", String(c.sid)), c.status); });
+    tx.update(ref, ...args);
+    return due;
+  });
+  if (!ch.length) return;
+  const idx = await stuIndex(Object.keys(a0.records || {}));
   for (const c of ch) {
     const st = idx.get(String(c.sid)); if (!st) continue;
     const docs = (await tokens("aat", "no", st.no)).filter(d => d.get("role") === "student");
     if (!docs.length) continue;
-    await push(docs, l => ({ title: DV.txd(l, "t"), body: DV.txd(l, c.status, after.lessonName || "") }), "/app/", "aat-att-" + id);
+    await push(docs, l => ({ title: DV.txd(l, "t"), body: DV.txd(l, c.status, a0.lessonName || "") }), "/app/", "aat-att-" + id);
+  }
+}
+// Ders bitince bekleyen "geç / yok" bildirimleri (yoklama dersin ortasında kaydedildiyse): her 10 dakikada bugünün / dünün yoklamaları taranır.
+exports.attNotifySweep = onSchedule({ schedule: "every 10 minutes", timeZone: "Europe/Istanbul" }, async () => {
+  const db = admin.firestore(), today = DV.istToday();
+  const yest = new Date(Date.now() - 864e5).toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
+  for (const day of [yest, today]) {
+    const sn = await db.collection("attendance").where("date", "==", day).get();
+    for (const d of sn.docs) { try { await notifyAttDoc(db, d.id); } catch (e) { console.error("attNotifySweep", d.id, e.message); } }
   }
 });
 
