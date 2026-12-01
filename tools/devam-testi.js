@@ -45,18 +45,32 @@ t('istemci ve sunucu çekirdeği BİREBİR aynı', () => {
   const fs = require('fs'); const cut = f => { const t = fs.readFileSync(f, 'utf8'); const a = t.indexOf('/*DEVAMCORE-BEGIN*/'), b = t.indexOf('/*DEVAMCORE-END*/'); assert.ok(a >= 0 && b > a, f); return t.slice(a, b); };
   assert.equal(cut(require('path').join(__dirname, '../app/index.html')), cut(require('path').join(__dirname, '../functions/devam.js')));
 });
-t('bildirim: ilk kayıtta geç / yok bildirilir (katıldı bildirilmez)', () => {
-  const ch = D.notifyChanges(null, { date: '2026-12-05', records: { 101: 'off', 102: 'late', 103: 'on' } }, '2026-12-05');
+t('bildirim: ders sürerken (bitmedi) hiçbir bildirim gitmez — yoklama kaydedilir kaydedilmez "gelmedi" yazılmaz', () => {
+  assert.deepEqual(D.notifyDue({ date: '2026-12-05', records: { 101: 'off', 102: 'late', 103: 'on' } }, {}, false), []);
+});
+t('bildirim: ders bitince geç / yok bildirilir (katıldı bildirilmez)', () => {
+  const ch = D.notifyDue({ date: '2026-12-05', records: { 101: 'off', 102: 'late', 103: 'on', 104: 'leave' } }, {}, true);
   assert.deepEqual(ch.map(x => x.sid + ':' + x.status).sort(), ['101:off', '102:late']);
 });
-t('bildirim: aynı kaydı tekrar kaydetmek yeniden bildirmez', () => {
-  const before = { date: '2026-12-05', records: { 101: 'off', 102: 'on', 103: 'late' } };
-  assert.deepEqual(D.notifyChanges(before, { ...before }, '2026-12-05'), []);
+t('bildirim: ders sürerken "yok" yazılıp QR ile "geldi"ye dönen öğrenciye bitişte bildirim gitmez', () => {
+  // kayıt sırasında 101 "off" idi; ders bitmeden QR birleştirmesi onu "on" yaptı → bitişte yalnız hâlâ yok/geç olanlar bildirilir
+  assert.deepEqual(D.notifyDue({ date: '2026-12-05', records: { 101: 'on', 102: 'off' } }, {}, true).map(x => x.sid), ['102']);
 });
-t('bildirim: kesinleşmiş derste yalnız yeni değişiklikler (aynı durum yeniden bildirilmez)', () => {
-  const ch = D.notifyChanges({ date: '2026-11-01', records: { 101: 'off', 102: 'on' } }, { date: '2026-11-01', records: { 101: 'off', 102: 'late', 103: 'on', 104: 'off' } }, '2026-11-05');
-  assert.deepEqual(ch.map(x => x.sid + ':' + x.status), ['102:late', '104:off']);
-  assert.equal(D.notifyChanges(null, { date: '2026-11-01', records: { 1: 'on', 2: 'leave' } }, '2026-11-05').length, 0);
+t('bildirim: aynı durum yeniden bildirilmez; değişen durum (geç → yok) bildirilir', () => {
+  const a = { date: '2026-12-05', records: { 101: 'off', 102: 'late', 103: 'off' } };
+  assert.deepEqual(D.notifyDue(a, { 101: 'off', 102: 'late', 103: 'late' }, true).map(x => x.sid + ':' + x.status), ['103:off']);
+  assert.deepEqual(D.notifyDue(a, { 101: 'off', 102: 'late', 103: 'off' }, true), []);
+});
+t('bildirim: "ders yapılmadı" işaretli derste bildirim yok', () => {
+  assert.deepEqual(D.notifyDue({ teacherAbsent: true, records: { 1: 'off' } }, {}, true), []);
+});
+t('ders bitti mi: geçmiş gün evet, gelecek gün hayır, bugün saate göre; ders bilinmiyorsa bitmiş sayılır', () => {
+  const ls = { end: '14:30' };
+  assert.equal(D.lessonEnded(ls, '2026-12-04', '2026-12-05', '09:00'), true);
+  assert.equal(D.lessonEnded(ls, '2026-12-06', '2026-12-05', '23:00'), false);
+  assert.equal(D.lessonEnded(ls, '2026-12-05', '2026-12-05', '14:29'), false);
+  assert.equal(D.lessonEnded(ls, '2026-12-05', '2026-12-05', '14:30'), true);
+  assert.equal(D.lessonEnded(null, '2026-12-05', '2026-12-05', '09:00'), true);
 });
 t('bildirim metinleri üç dilde', () => { ['ku', 'tr', 'en'].forEach(l => assert.ok(D.txd(l, 'off', 'Ders').includes('Ders'))); });
 t('"dersi bitirin" hatırlatması artık yok: kaydedilen yoklama zaten geçerli', () => {

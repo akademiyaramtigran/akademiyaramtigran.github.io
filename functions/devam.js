@@ -69,12 +69,22 @@ function buildRows(attId, att, idx, today, leaves) {
   return rows;
 }
 
-// Bildirim gereken değişiklikler: yeni duruma "geç" ya da "yok" girenler (öncekiyle aynıysa yeniden bildirilmez)
-function notifyChanges(before, after, today) {
+// Ders bitti mi? Geçmiş gün → evet; bugün → şimdiki saat dersin bitiş saatini geçti mi. Ders/bitiş saati bilinmiyorsa (silinmiş ders) bitmiş sayılır.
+function lessonEnded(ls, date, today, hm) {
+  if (String(date) < String(today)) return true;
+  if (String(date) > String(today)) return false;
+  const e = ls && String(ls.end || ""); if (!e || !/^\d{1,2}:\d{2}$/.test(e) || !/^\d{1,2}:\d{2}$/.test(String(hm))) return true;
+  const [h, m] = e.split(":").map(Number), [ch, cm] = String(hm).split(":").map(Number);
+  return ch * 60 + cm >= h * 60 + m;
+}
+
+// Bildirim: "geç / yok" bildirimi DERS BİTİNCE gider (ders sürerken öğretmen kaydeder, QR ile gelenler sonradan işlenir — erken "gelmedi" bildirimi yanlış olurdu).
+// notified: daha önce bildirilen durumlar {kayıt anahtarı: durum}; yalnız yeni / değişen "geç" ya da "yok" bildirilir.
+function notifyDue(after, notified, ended) {
   const out = [];
-  if (!isFinal(after, today)) return out;                       // ders sürerken bildirim yok
-  const b = isFinal(before, today) ? ((before && before.records) || {}) : {};   // yeni kesinleşti → bütün geç/yok bildirilir
-  for (const [sid, v] of Object.entries((after && after.records) || {})) if ((v === "off" || v === "late") && b[sid] !== v) out.push({ sid, status: v });
+  if (!ended || !after || after.teacherAbsent) return out;
+  const n = notified || {};
+  for (const [sid, v] of Object.entries(after.records || {})) if ((v === "off" || v === "late") && n[sid] !== v) out.push({ sid, status: v });
   return out;
 }
 
@@ -94,4 +104,4 @@ function nagDue(att, ls, today, hm) {
   const [h, m] = e.split(":").map(Number), [ch, cm] = String(hm).split(":").map(Number);
   return ch * 60 + cm >= h * 60 + m + 15;
 }
-module.exports = { nagDue, lessonKey, studentIndex, buildRows, notifyChanges, isFinal, istToday, txd, STATUS, dvClosed, dvPct, dvLeaveCovers, dvRecords, dvStatDocs, dvOpenDocs, DV_CUTOFF };
+module.exports = { nagDue, lessonKey, studentIndex, buildRows, notifyDue, lessonEnded, isFinal, istToday, txd, STATUS, dvClosed, dvPct, dvLeaveCovers, dvRecords, dvStatDocs, dvOpenDocs, DV_CUTOFF };
