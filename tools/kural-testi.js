@@ -592,8 +592,8 @@ const { ref, uploadString, uploadBytes, getBytes, listAll } = require('firebase/
   await t('B.sorumlusu: yoklama okur', getDocs(collection(head, 'attendance')), true);
   await t('B.sorumlusu: ders belgesi olmayan (lessonFire yok) yoklama yazamaz', addDoc(collection(head, 'attendance'), { studentNo: '10202601' }), false);
   // Ders programı: bölüm sorumlusu kendi bölümünün derslerini yönetir; Öğrenci İşleri yalnız atölye dersini
-  await t('B.sorumlusu: kendi bölümüne ders ekler', setDoc(doc(head, 'schedule/SH1'), { area: 'tiyatro', name: 'Şano', teacherNo: '11202601' }), true);
-  await t('B.sorumlusu: kendi dersinin öğretmenini değiştirir', updateDoc(doc(head, 'schedule/SH1'), { teacherNo: '21202601' }), true);
+  await t('B.sorumlusu ders EKLEYEMEZ (program yalnız Öğrenci İşlerinde)', setDoc(doc(head, 'schedule/SH1'), { area: 'tiyatro', name: 'Şano', teacherNo: '11202601' }), false);
+  await t('B.sorumlusu dersin öğretmenini DEĞİŞTİREMEZ', updateDoc(doc(head, 'schedule/SH1'), { teacherNo: '21202601' }), false);
   await t('B.sorumlusu: dersi başka bölüme TAŞIYAMAZ', updateDoc(doc(head, 'schedule/SH1'), { area: 'muzik' }), false);
   await t('B.sorumlusu: başka bölüme ders EKLEYEMEZ', setDoc(doc(head, 'schedule/SH2'), { area: 'muzik', name: 'x' }), false);
   await t('B.sorumlusu: bölümsüz ders EKLEYEMEZ', addDoc(collection(head, 'schedule'), { name: 'x' }), false);
@@ -605,12 +605,19 @@ const { ref, uploadString, uploadBytes, getBytes, listAll } = require('firebase/
   await setDoc(doc(admin, 'schedule/SR1'), { area: 'muzik', name: 'x' });
   await t('Öğrenci İşleri haftalık ders SİLEMEZ [v2: artık Öİ yazar]', deleteDoc(doc(as('98202601@ogretmen.aat'), 'schedule/SR1')), true);
   await t('Öğrenci İşleri atölye dersini yazamaz (ws_) [v2: artık Öİ yazar]', setDoc(doc(as('98202601@ogretmen.aat'), 'schedule/ws_W1'), { area: 'genel', name: 'Atolye', lessonType: 'extra' }), true);
-  await t('Tiyatro sorumlusu kendi atölye dersini yazar (ws_)', setDoc(doc(as('96202601@ogretmen.aat'), 'schedule/ws_W2'), { area: 'tiyatro', name: 'Atolye', lessonType: 'extra' }), true);
+  await t('Tiyatro sorumlusu atölye dersini YAZAMAZ (ws_; Öğrenci İşleri yazar)', setDoc(doc(as('96202601@ogretmen.aat'), 'schedule/ws_W2'), { area: 'tiyatro', name: 'Atolye', lessonType: 'extra' }), false);
   await t('Yönetici her bölüme ders yazar', setDoc(doc(admin, 'schedule/SA1'), { area: 'dans', name: 'x' }), true);
   await t('Genel sorumlu: başka bölüme ders YAZAMAZ (yalnız genel alan)', setDoc(doc(as('96202602@ogretmen.aat'), 'schedule/SG1'), { area: 'dans', name: 'x' }), false);
-  await t('Genel sorumlu: GENEL alana ders yazar', setDoc(doc(as('96202602@ogretmen.aat'), 'schedule/SG2'), { area: 'genel', name: 'Ortak' }), true);
+  await t('Genel sorumlu: GENEL alana da ders YAZAMAZ', setDoc(doc(as('96202602@ogretmen.aat'), 'schedule/SG2'), { area: 'genel', name: 'Ortak' }), false);
   await t('Genel sorumlu: başka bölümün dersini SİLEMEZ', deleteDoc(doc(as('96202602@ogretmen.aat'), 'schedule/SA1')), false);
-  await t('B.sorumlusu: kendi dersini siler', deleteDoc(doc(head, 'schedule/SH1')), true);
+  // Ders kataloğu (lessons): yalnız Öğrenci İşleri / yönetici yazar; üyeler okur
+  await t('Katalog: Öğrenci İşleri ders tanımlar', setDoc(doc(as('98202601@ogretmen.aat'), 'lessons/LD1'), { name: 'Temel Oyunculuk', area: 'tiyatro', teacherNos: ['11202601', '21202601'] }), true);
+  await t('Katalog: B.sorumlusu ders tanımlayamaz', setDoc(doc(head, 'lessons/LD2'), { name: 'x', area: 'tiyatro' }), false);
+  await t('Katalog: öğretmen yazamaz', setDoc(doc(teacher, 'lessons/LD3'), { name: 'x' }), false);
+  await t('Katalog: öğrenci okur', getDoc(doc(student, 'lessons/LD1')), true);
+  await t('Katalog: öğrenci yazamaz', setDoc(doc(student, 'lessons/LD4'), { name: 'x' }), false);
+  await t('Katalog: Öğrenci İşleri dersi siler', deleteDoc(doc(as('98202601@ogretmen.aat'), 'lessons/LD1')), true);
+  await t('B.sorumlusu: dersi SİLEMEZ (Öğrenci İşleri siler)', deleteDoc(doc(head, 'schedule/SH1')), false);
   // Ders yapılmadı işareti (attendance): yalnız kendi bölümü, yalnız işaret alanları
   await env.withSecurityRulesDisabled(async c => { const db = c.firestore();
     await setDoc(doc(db, 'schedule/SH9'), { area: 'tiyatro', name: 'Şano', teacherNo: '11202601' });
@@ -618,6 +625,7 @@ const { ref, uploadString, uploadBytes, getBytes, listAll } = require('firebase/
     await setDoc(doc(db, 'schedule/SM1'), { area: 'muzik', name: 'Stran', teacherNo: '11202602' });
     await setDoc(doc(db, 'schedule/SM2'), { area: 'muzik', name: 'Stran 2', teacherNo: '11202602' });
     await setDoc(doc(db, 'schedule/SM3'), { area: 'tiyatro', name: 'Şano 3', teacherNo: '11202601' });
+    await setDoc(doc(db, 'schedule/SM4'), { area: 'muzik', name: 'Ortak', teacherNo: '11202602', teacherNos: ['11202602', '11202601'] });
     await setDoc(doc(db, 'attendance/SM2-2026-10-26'), { lessonId: 'SM2', lessonFire: 'SM2', area: 'muzik', date: '2026-10-26', records: { S1: 'on' }, startedAt: 1 }); });
   const absMark = { teacherAbsent: true, absenceKind: 'sick', absenceNote: 'Nexweş', absenceBy: 'Berpirs' };
   await t('B.sorumlusu: kendi dersine "ders yapılmadı" işler', setDoc(doc(head, 'attendance/SH9-2026-10-26'),
@@ -625,6 +633,8 @@ const { ref, uploadString, uploadBytes, getBytes, listAll } = require('firebase/
   await t('B.sorumlusu: işareti kaldırır', updateDoc(doc(head, 'attendance/SH9-2026-10-26'), { teacherAbsent: false, absenceKind: null, absenceNote: null }), true);
   await t('B.sorumlusu (öğretmen olarak): yoklama kaydını (records) değiştirir', updateDoc(doc(head, 'attendance/SH9-2026-10-26'), { records: { S1: 'on' } }), true);
   await t('B.sorumlusu (öğretmen olarak): yeni belgede yoklama yazar', setDoc(doc(head, 'attendance/SH8-2026-10-26'), { lessonId: 'SH8', lessonFire: 'SH8', area: 'tiyatro', date: '2026-10-26', records: { S1: 'on' }, ...absMark }), true);
+  await t('Çoklu öğretmen: dersin 2. öğretmeni de yoklama yazar', setDoc(doc(teacher, 'attendance/SM4-2026-10-26'), { lessonId: 'SM4', lessonFire: 'SM4', area: 'muzik', date: '2026-10-26', records: { S1: 'on' } }), true);
+  await t('Çoklu öğretmen: dersin öğretmeni OLMAYAN öğretmen yazamaz', setDoc(doc(teacher, 'attendance/SM1-2026-10-26'), { lessonId: 'SM1', lessonFire: 'SM1', area: 'muzik', date: '2026-10-26', records: { S1: 'on' } }), false);
   await t('B.sorumlusu: BAŞKA bölümün dersine işaret koyamaz', setDoc(doc(head, 'attendance/SM1-2026-10-26'), { lessonId: 'SM1', lessonFire: 'SM1', area: 'muzik', date: '2026-10-26', records: {}, ...absMark }), false);
   await t('B.sorumlusu: başka bölümün yoklamasını düzeltemez (alanı değiştirip kaçamaz)', updateDoc(doc(head, 'attendance/SM2-2026-10-26'), { ...absMark, area: 'tiyatro' }), false);
   const lv = x => ({ studentNo: '10202601', studentId: 'S1', studentName: 'Ö', area: 'tiyatro', from: '2026-10-26', to: '2026-10-27', reason: 'Nexweşî', by: 'B', byNo: '96202601', kid: false, ...(x || {}) });

@@ -41,6 +41,7 @@ async function routes(ctx) {
   await put('classes/W1', { kind: 'workshop', name: 'Atolyeya Şanoyê', area: 'genel', studentNos: ['20202601'], teacherNos: ['50202601'], teacherNames: ['Mamoste Şano'], status: 'open', date: '2026-11-01', start: '10:00', end: '12:00', lessonId: 1 });
   await put('schedule/ws_W1', { id: 1, fireId: 'ws_W1', classId: 'W1', area: 'genel', name: 'Atolyeya Şanoyê', lessonType: 'extra', extraDates: ['2026-11-01'], start: '10:00', end: '12:00', teacherNo: '50202601' });
   await put('classes/A1', { kind: 'area', name: '1. Sînif', area: 'tiyatro', studentNos: ['20202601', '20202602'] });
+  await put('lessons/LW1', { name: 'Şano – Hefteya dawî', area: 'tiyatro', category: 'workshop', classId: 'W1', teacherNos: [], teacherNames: [] });
   await put('schedule/L1', { id: 7, fireId: 'L1', classId: 'A1', area: 'tiyatro', name: 'Şano 1', lessonType: 'main', day: 'Dûşem', start: '09:00', end: '10:00' });
   // Yoklamalar: Rojîn bölüm dersine gelmedi, atölyeye geldi
   const rec = o => ({ mapValue: { fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { stringValue: v }])) } });
@@ -64,13 +65,9 @@ async function routes(ctx) {
   await p.evaluate(() => document.querySelector('[data-area-tab="schedule"]').click()); await p.waitForTimeout(1200);
   await p.click('[data-sched-tab="ws"]'); await p.waitForTimeout(600);   // atölye dersleri kendi alanında eklenir
   await p.evaluate(() => document.querySelector('[data-add-lesson]').click()); await p.waitForTimeout(1200);
-  const opts = await p.evaluate(() => { const s = [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.textContent.includes('Sinifekê hilbijêre'))); return s ? [...s.options].map(o => o.value + '|' + o.textContent) : []; });
-  ok('Sınıf listesinde açık atölye var', opts.some(o => o.startsWith('W1|') && o.includes('Atolyeya Şanoyê')), opts.join(' ; '));
-  const tgrp = await p.evaluate(() => { const g = [...document.querySelectorAll('optgroup')].find(x => x.label.includes('Mamosteyên beşên din')); return g ? [...g.querySelectorAll('option')].map(o => o.value) : null; });
-  ok('Öğretmen listesinde "Mamosteyên beşên din" (müzik hocası tiyatro dersine atanabilir)', !!tgrp && tgrp.includes('50202602') && !tgrp.includes('50202601'), JSON.stringify(tgrp));
-  ok('Kapalı atölye listede yok', !opts.some(o => o.startsWith('C1|')));
-  await p.evaluate(() => { const s = [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === 'W1')); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, 'W1'); s.dispatchEvent(new Event('change', { bubbles: true })); });
-  await p.locator('input[placeholder="Armoni – Gr. A"]').fill('Şano – Hefteya dawî');
+  const opts = await p.evaluate(() => [...document.querySelectorAll('[data-add-lesson-def] option')].map(o => o.value + '|' + o.textContent));
+  ok('Atölye sekmesinde programa yalnız katalogdaki atölye dersi eklenir', opts.some(o => o.startsWith('LW1|') && o.includes('Hefteya dawî')), opts.join(' ; '));
+  await p.locator('[data-add-lesson-def]').selectOption('LW1');
   await p.evaluate(() => { const i = document.querySelector('[data-weekly] input'); if (!i.checked) i.click(); });
   await p.waitForTimeout(300);
   await p.evaluate(() => { const e = [...document.querySelectorAll('button')].filter(x => x.offsetParent && /Bernam|programê|Zêde bike|lê zêde/i.test(x.textContent)).pop(); e.click(); });

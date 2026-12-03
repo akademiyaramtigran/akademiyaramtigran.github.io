@@ -57,6 +57,8 @@ async function routes(ctx) {
   await signUp('20202603@ogrenci.aat', 'Stu12345');
   // Eski "18 ders" formülünün bozduğu istatistik (ilk gün %6 devam, 17 devamsızlık)
   await put('classes/C1', { kind: 'area', area: 'tiyatro', name: '1. Sınıf', studentNos: ['20202601', '20202602', '20202603'], teacherNos: [] });
+  await put('lessons/LD1', { name: 'Şano Pratîk', area: 'tiyatro', category: 'main', classId: 'C1', teacherNos: ['50202601'], teacherNames: ['Mamoste Şano'] });
+  await put('lessons/LD2', { name: 'Şano Hefteyî', area: 'tiyatro', category: 'main', classId: 'C1', teacherNos: ['50202601'], teacherNames: ['Mamoste Şano'] });
   await put('kidTeachers/72026001', { no: '72026001', name: 'Mamoste Drama', area: 'drama' });
   await put('kidClasses/KDC1', { kind: 'area', area: 'zarok', name: '1. Sınıf', studentNos: [], headNos: ['96202612'] });
 
@@ -84,23 +86,21 @@ async function routes(ctx) {
   ok('Sorumlu menüsünde "Ders programı" var', keys.split(',').includes('schedule'), keys);
   await goA(hp, 'schedule'); await hp.waitForTimeout(1200);
   ok('Sorumlu programında dönem yönetimi yok', !(await txt(hp)).includes('Demsalê Zêde Bike'));
-  ok('Sorumlu programında ders ekleme düğmesi var (kendi alanı)', (await hp.locator('[data-add-lesson]').count()) === 1);
+  ok('Sorumlu programında ders ekleme düğmesi YOK (ders programını Öğrenci İşleri kurar)', (await hp.locator('[data-add-lesson]').count()) === 0);
   // Ders programını Öğrenci İşleri hazırlar
   const rq = await login(await mk(), '98202601', 'Reg12345');
   await goA(rq, 'qad'); await rq.waitForTimeout(1200);
   await rq.evaluate(() => { const e = [...document.querySelectorAll('.area-card')].filter(x => x.textContent.includes('Şano')).pop(); e && e.click(); }); await rq.waitForTimeout(1200);
   await rq.evaluate(() => document.querySelector('[data-area-tab="schedule"]').click()); await rq.waitForTimeout(1200);
   await rq.click('[data-add-lesson]'); await rq.waitForTimeout(700);
-  ok('Ders eklerken bölüm kilitli', await rq.evaluate(() => [...document.querySelectorAll('select')].some(s => s.value === 'tiyatro')));
+  ok('Programa ekleme: yalnız katalogdaki dersler seçilir (kendi bölümünün dersleri)', (await rq.locator('[data-add-lesson-def] option').count()) === 3 && (await rq.locator('input[placeholder="Armoni – Gr. A"]').count()) === 0);
   const todayKu = await rq.evaluate(() => ["Yekşem","Dûşem","Sêşem","Çarşem","Pêncşem","Înî","Şemî"][new Date().getDay()]);
-  await rq.locator('select:has(option[value="C1"])').selectOption('C1');
-  await rq.locator('input[placeholder="Armoni – Gr. A"]').fill('Şano Pratîk');
+  await rq.locator('[data-add-lesson-def]').selectOption('LD1');
   // Takvim uygulama dilinde (Kurmancî ay adları)
   await rq.click('#ls-date'); await rq.waitForTimeout(400);
   const ct = await rq.evaluate(() => (document.querySelector('[data-cal]') || {}).innerText || '');
   ok('Takvim Kurmancî açılır (ay adları)', /Çile|Sibat|Adar|Nîsan|Gulan|Hezîran|Tîrmeh|Tebax|Îlon|Çiriya|Berfanbar/.test(ct) && !/October|January|Ekim/.test(ct), ct.slice(0, 40));
   await rq.click('[data-cal] [data-day="' + new Date().toISOString().slice(0, 10) + '"]'); await rq.waitForTimeout(300);
-  await rq.locator('select:has(option[value="50202601"])').selectOption('50202601');
   await saveLs(rq); await rq.waitForTimeout(2500);
   const sch = (await list('schedule')).filter(d => d.fields.name && d.fields.name.stringValue === 'Şano Pratîk');
   ok('Tek günlük ders kaydedildi (takvimden bugün): bölüm tiyatro, öğretmen atanmış', sch.length === 1 && sch[0].fields.area.stringValue === 'tiyatro' && sch[0].fields.teacherNo.stringValue === '50202601' && JSON.stringify(sch[0].fields.extraDates || {}).includes(new Date().toISOString().slice(0, 10)), JSON.stringify(sch.map(d => d.fields)).slice(0, 300));
@@ -109,8 +109,7 @@ async function routes(ctx) {
     await fetch(`${FS}/schedule/${sch[0].name.split('/').pop()}?updateMask.fieldPaths=start&updateMask.fieldPaths=end`, { method: 'PATCH', headers: H, body: JSON.stringify({ fields: { start: { stringValue: hm }, end: { stringValue: '23:59' } } }) }); }   // geç sayımı programdaki başlangıç saatinden
   // Takvimden gün + "her hafta tekrarlansın"
   await rq.click('[data-add-lesson]'); await rq.waitForTimeout(700);
-  await rq.locator('select:has(option[value="C1"])').selectOption('C1');
-  await rq.locator('input[placeholder="Armoni – Gr. A"]').fill('Şano Hefteyî');
+  await rq.locator('[data-add-lesson-def]').selectOption('LD2');
   await rq.click('[data-weekly] input'); await saveLs(rq); await rq.waitForTimeout(2500);
   const rx = (await list('schedule')).filter(d => d.fields.name && d.fields.name.stringValue === 'Şano Hefteyî');
   ok('Her hafta tekrarlanan ders: gün takvimden, başlangıç tarihi kayıtlı', rx.length === 1 && rx[0].fields.lessonType.stringValue === 'main' && rx[0].fields.day.stringValue === todayKu && !!rx[0].fields.from);

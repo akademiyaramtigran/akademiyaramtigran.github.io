@@ -180,7 +180,7 @@ const goA = (pg, k) => pg.evaluate(k => document.querySelector('.pano-tile[data-
   ok('"Hemû": biten ders arşivde görünür', (await txt(pw)).includes('Atolyeya Borî'));
 
   // Ekleme formları kendi alanına özel: atölye alanında yalnız atölye sınıfı + tür seçimi yok; ana alanda atölye türü / atölye sınıfı yok
-  ok('Sorumlu kendi programında ders ekleyebilir (atölye + ana)', (await pw.locator('[data-add-lesson]').count()) >= 1);
+  ok('Sorumlu programı görür ama ders EKLEYEMEZ (program Öğrenci İşleri\'nde kurulur)', (await pw.locator('[data-add-lesson]').count()) === 0);
 
   // ── 5b) Bölüm sorumlusu raporu: Kapsam = Atölye (devam + değerlendirme), akademi raporunda atölye öğrencisi yok ──
   await goA(p, 'reports'); await p.waitForTimeout(1200);
