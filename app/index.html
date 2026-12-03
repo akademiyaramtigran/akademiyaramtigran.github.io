@@ -9362,7 +9362,10 @@ function LeavesPanel({user,students,schedule,area,all=false,kid=false,stuScope=n
     try{ u=F.onSnapshot(F.query(F.collection(F.db,"kidSchedule"),F.where("area","==",area)),sn=>setKSched(sn.docs.map(d=>({...d.data(),id:d.id}))),()=>{}); }catch(_){}
     return ()=>{ try{u();}catch(_){} }; },[kid,readOnly,area]);
   const scopeNos=stuScope?new Set(stuScope.map(x=>String(x.no))):null;
-  const mine=leaves.filter(l=>!!l.kid===!!kid&&(teacherMode?String(l.byNo)===myNo:(all||(scopeNos?scopeNos.has(String(l.studentNo)):l.area===area)))).sort((a,b)=>String(b.from).localeCompare(String(a.from)));
+  // Öğretmen: yalnız KENDİ derslerinde izinli olan öğrenciler (kim yazmış olursa olsun); başka derslerin izni görünmez
+  const myLessonIds=new Set((schedule||[]).map(x=>String(x.id)));
+  const teacherSees=l=>scopeNos&&scopeNos.has(String(l.studentNo))&&((l.lessonIds||[]).length?l.lessonIds.some(id=>myLessonIds.has(String(id))):true);
+  const mine=leaves.filter(l=>!!l.kid===!!kid&&(teacherMode?teacherSees(l):(all||(scopeNos?scopeNos.has(String(l.studentNo)):l.area===area)))).sort((a,b)=>String(b.from).localeCompare(String(a.from)));
   const studs=nameSort((students||[]).filter(s=>s&&s.no));
   const stu=studs.find(x=>String(x.no)===String(f.no))||null;
   // Seçilen öğrencinin, seçilen günlerdeki dersleri (en çok 31 gün)
@@ -9461,7 +9464,7 @@ function LeavesPanel({user,students,schedule,area,all=false,kid=false,stuScope=n
             <div style={{fontSize:15,fontWeight:700,color:"var(--text)"}}>{l.studentName} <span style={{fontSize:12,color:"var(--text2)",fontWeight:500}}>#{l.studentNo}{all?" · "+(kid?headAreaLabel(l.area,lang):areaName(l.area,lang)):""}</span></div>
             <div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:6}}>
               <span className="c-tag">{range(l)}</span>
-              {(l.lessonNames||[]).length?l.lessonNames.map((n,i)=><span key={i} className="c-tag gold" data-leave-lesson-tag="1">{n}</span>)
+              {(l.lessonNames||[]).length?l.lessonNames.map((n,i)=>({n,id:(l.lessonIds||[])[i]})).filter(x=>!teacherMode||x.id==null||myLessonIds.has(String(x.id))).map((x,i)=><span key={i} className="c-tag gold" data-leave-lesson-tag="1">{x.n}</span>)
                 :<span className="c-tag">{W2("Tevahiya rojê","Whole day")}</span>}
             </div>
             <div style={{fontSize:13.5,color:"var(--text)",marginTop:6,whiteSpace:"pre-wrap"}}>{l.reason}</div>

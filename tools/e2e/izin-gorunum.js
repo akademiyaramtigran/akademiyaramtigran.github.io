@@ -42,6 +42,9 @@ async function routes(ctx) {
   // İzin 1: öğretmenin KENDİ yazdığı (ders bazlı) · İzin 2: sorumlunun yazdığı (tüm gün, bölüm)
   await put('studentLeaves/LV1', { studentNo: '20202601', studentName: 'Rojîn Aram', area: 'tiyatro', from: TD, to: TD, reason: 'Teacher izni', by: 'Mamoste Şano', byNo: '50202601', kid: false, lessonIds: ['L1'], lessonNames: ['Şano Bingeh'] });
   await put('studentLeaves/LV2', { studentNo: '20202602', studentName: 'Azad Can', area: 'tiyatro', from: TD, to: TD, reason: 'Sorumlu izni', by: 'Berpirsa Şanoyê', byNo: '96000001', kid: false });
+  // Başka bir dersin (öğretmenin dersi OLMAYAN) izni: öğretmen görmez
+  await put('studentLeaves/LV3', { studentNo: '20202601', studentName: 'Rojîn Aram', area: 'tiyatro', from: TD, to: TD, reason: 'Baska ders izni', by: 'Berpirsa Şanoyê', byNo: '96000001', kid: false });
+  await fetch(`${FS}/studentLeaves/LV3?updateMask.fieldPaths=lessonIds`, { method: 'PATCH', headers: H, body: JSON.stringify({ fields: { lessonIds: { arrayValue: { values: [{ stringValue: 'BASKA' }] } } } }) });
   const out = []; const ok = (n, c, x) => { const l = (c ? '✅ ' : '❌ ') + n + (x ? ' — ' + x : ''); out.push(l); console.log('STEP ' + l); };
   const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined }); const errs = [];
   const open = async (no, pw) => { const c = await b.newContext({ viewport: { width: 430, height: 900 } }); await routes(c);
@@ -54,8 +57,8 @@ async function routes(ctx) {
   const T = await open('50202601', 'Tea12345');
   await goA(T, 'leaves'); await T.waitForTimeout(2500);
   const tt = await T.evaluate(() => document.body.innerText);
-  ok('Öğretmen izin listesinde yalnız KENDİ yazdığını görür (1 kayıt)', (await T.locator('[data-leave-row]').count()) === 1 && tt.includes('Teacher izni'), String(await T.locator('[data-leave-row]').count()));
-  ok('Sorumlunun yazdığı izin öğretmenin listesinde GÖRÜNMEZ', !tt.includes('Sorumlu izni'));
+  ok('Öğretmen izin listesinde KENDİ derslerinde izinli olanları görür (kendi yazdığı + sorumlunun tüm gün izni)', (await T.locator('[data-leave-row]').count()) === 2 && tt.includes('Teacher izni') && tt.includes('Sorumlu izni'), String(await T.locator('[data-leave-row]').count()));
+  ok('Başka dersin izni öğretmenin listesinde GÖRÜNMEZ', !tt.includes('Baska ders izni'));
   await goA(T, 'attendance'); await T.waitForTimeout(2500);
   await T.evaluate(() => { const b = document.querySelector('[data-start-lesson]'); b && b.click(); }); await T.waitForTimeout(3000);   // "Dersi başlat" → liste açılır
   const roster = await T.evaluate(() => document.body.innerText);
@@ -63,7 +66,7 @@ async function routes(ctx) {
   const H1 = await open('96000001', 'Head12345');
   await goA(H1, 'leaves'); await H1.waitForTimeout(2500);
   const ht = await H1.evaluate(() => document.body.innerText);
-  ok('Bölüm sorumlusu kapsamındaki izinlerin hepsini görür (2 kayıt)', (await H1.locator('[data-leave-row]').count()) === 2 && ht.includes('Teacher izni') && ht.includes('Sorumlu izni'), String(await H1.locator('[data-leave-row]').count()));
+  ok('Bölüm sorumlusu kapsamındaki izinlerin hepsini görür (3 kayıt: öğretmenin, sorumlunun ve başka dersin izni)', (await H1.locator('[data-leave-row]').count()) === 3 && ht.includes('Teacher izni') && ht.includes('Sorumlu izni'), String(await H1.locator('[data-leave-row]').count()));
   ok('Sayfa hatası yok', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(out.join('\n')); await b.close(); process.exit(out.some(l => l.startsWith('❌')) ? 1 : 0);
 })().catch(e => { console.error('E2E HATA', e); process.exit(1); });
