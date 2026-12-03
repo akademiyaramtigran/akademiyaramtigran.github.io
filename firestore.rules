@@ -377,7 +377,7 @@ service cloud.firestore {
     // Öğrenci izni: bölüm sorumlusu kendi bölümünün öğrencisine (çocuk akademisi sorumlusu kendi dersinin
     // çocuğuna) izin işler; izinli öğrenci yoklama listesinde görünmez. Yönetici her izni işler/siler.
     function leaveBase(d) {
-      return d.keys().hasOnly(['studentNo', 'studentId', 'studentName', 'area', 'from', 'to', 'reason', 'by', 'byNo', 'kid', 'classId', 'createdAt', 'lessonIds', 'lessonNames', 'editedBy', 'editedByNo', 'updatedAt'])
+      return d.keys().hasOnly(['studentNo', 'studentId', 'studentName', 'area', 'from', 'to', 'reason', 'by', 'byNo', 'kid', 'classId', 'createdAt', 'lessonIds', 'lessonNames', 'editedBy', 'editedByNo', 'updatedAt', 'requestId'])
         && d.studentNo is string && d.from is string && d.to is string && d.from <= d.to
         && (!('lessonIds' in d) || (d.lessonIds is list && d.lessonIds.size() <= 20))
         && (!('lessonNames' in d) || (d.lessonNames is list && d.lessonNames.size() <= 20))
@@ -394,6 +394,29 @@ service cloud.firestore {
     // Öğretmen: yalnız DERS BAZLI izin girer (lessonIds dolu); etkisi o dersler içindir (öğretmen zaten kendi dersinin yoklamasını yönetir)
     function teacherLeaveOk(d) {
       return isTeacherLvl() && d.kid == false && 'lessonIds' in d && d.lessonIds is list && d.lessonIds.size() >= 1 && d.lessonIds.size() <= 8;
+    }
+    // ── İzin talepleri: öğrenci talep eder; ders için dersin öğretmenleri, tüm gün için her bölümün sorumlusu karar verir (gerekçeli red) ──
+    //  scope 'lesson' → toTeacherNos (biri karar verirse yeter; öğretmen yoksa areas'taki bölüm sorumlusu) · scope 'day' → areas (her sorumlu kendi bölümü için)
+    function lrBase(d) {
+      return d.keys().hasOnly(['studentNo', 'studentId', 'studentName', 'area', 'scope', 'from', 'to', 'lessonIds', 'lessonNames', 'reason', 'status', 'toTeacherNos', 'areas', 'decisions', 'createdAt', 'decidedAt'])
+        && d.studentNo is string && d.scope in ['lesson', 'day'] && d.from is string && d.to is string && d.from <= d.to
+        && d.reason is string && d.reason.size() > 0 && d.reason.size() <= 300
+        && d.toTeacherNos is list && d.toTeacherNos.size() <= 20 && d.areas is list && d.areas.size() <= 12
+        && (!('lessonIds' in d) || (d.lessonIds is list && d.lessonIds.size() <= 8))
+        && (!('lessonNames' in d) || (d.lessonNames is list && d.lessonNames.size() <= 8));
+    }
+    function lrDecider() {
+      return isStaff() && (prefix() in resource.data.get('toTeacherNos', [])
+        || (aatHead() && (headGeneral() || headArea() in resource.data.get('areas', []))));
+    }
+    match /leaveRequests/{id} {
+      allow read: if isRegistrar() || (isStudent() && resource.data.studentNo == prefix()) || lrDecider();
+      allow create: if isStudent() && lrBase(request.resource.data) && request.resource.data.studentNo == prefix()
+        && request.resource.data.status == 'pending' && request.resource.data.decisions == {};
+      // Karar: yalnız decisions / status / decidedAt değişir
+      allow update: if lrDecider() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['decisions', 'status', 'decidedAt'])
+        && request.resource.data.status in ['pending', 'approved', 'rejected', 'partial'];
+      allow delete: if isRegistrar() || (isStudent() && resource.data.studentNo == prefix() && resource.data.status == 'pending');
     }
     match /studentLeaves/{id} {
       allow read: if isStaff() || kidRead();

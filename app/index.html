@@ -4039,8 +4039,8 @@ const ICO={trash:"M4 7h16M9 7V4.5h6V7m-8.5 0 1 12.5h9l1-12.5M10 11v5.5M14 11v5.5
 const NAV_ICO={home:"today",attendance:"att",scanner:"qr",checkin:"qr",myclass:"cls",sinif:"cls",students:"users",schedule:"cal",
   qad:"music",serledan:"inbox",announce:"ann",announcements:"ann",messages:"msg",feedback:"note",alerts:"bell",
   press:"news",nuce:"news",arsiv:"archive",reports:"report",rapor:"report",surveys:"poll",anket:"poll",evaluation:"star",seval:"star",teval:"star",gatt:"att",
-  profile:"user",zarok:"kid",leaves:"leave",evalforms:"star",dersler:"book",lessons:"book",program:"cal"};
-const NAV_GRP={zarok:"zarok",home:"ders",attendance:"ders",scanner:"ders",checkin:"ders",myclass:"ders",sinif:"ders",students:"ders",schedule:"ders",gatt:"ders",dersler:"ders",lessons:"ders",program:"ders",
+  profile:"user",zarok:"kid",leaves:"leave",evalforms:"star",dersler:"book",lessons:"book",program:"cal",leavereq:"leave"};
+const NAV_GRP={zarok:"zarok",home:"ders",attendance:"ders",scanner:"ders",checkin:"ders",myclass:"ders",sinif:"ders",students:"ders",schedule:"ders",gatt:"ders",dersler:"ders",lessons:"ders",program:"ders",leavereq:"ders",
   qad:"kayit",serledan:"kayit",announce:"iletisim",announcements:"iletisim",messages:"iletisim",feedback:"iletisim",alerts:"iletisim",
   press:"yayin",nuce:"yayin",arsiv:"yayin",reports:"rapor",rapor:"rapor",surveys:"nirx",anket:"nirx",evaluation:"nirx",seval:"nirx",teval:"nirx",evalforms:"nirx",profile:"hesap",leaves:"ders"};
 const NAV_GRP_ORDER=["kayit","ders","iletisim","yayin","nirx","rapor","zarok","","hesap"];
@@ -7901,6 +7901,7 @@ function AatHeadPanel({user,students,teachers,schedule,t,lang,toast,onLogout,onS
     ||m.recipientGroup==="allHeads"||(GEN&&m.recipientGroup==="genHead")));
   const sent=msgs.filter(m=>m.fromType==="head"&&String(m.senderNo||"")===myNo);
   const unread=inbox.filter(m=>!m.read).length;
+  const lrHeadInbox=useLeaveInbox({no:myNo,name:user.name,area,isHead:true});   // öğrencilerin tüm gün izin talepleri (kendi bölümü)
   const alertData=useAlertAcks(useAlerts({students:aStudents,teachers:teachers||[],schedule:schedule||[],area,lang,scope:hScope}));
   const items=[
     {key:"announce",label:lang==="en"?"Announcements":K("Ragihandin")},
@@ -7908,7 +7909,7 @@ function AatHeadPanel({user,students,teachers,schedule,t,lang,toast,onLogout,onS
     {key:"alerts",label:lang==="en"?"Alerts":K("Hişyarî"),badge:alertData.open},
     {key:"schedule",label:lang==="en"?"Lesson schedule":K("Bernameya Dersan")},
     {key:"gatt",label:lang==="en"?"Guest-lesson attendance":K("Amadebûna dersên mêvan")},
-    {key:"leaves",label:lang==="en"?"Student leave":K("Destûra Xwendekaran")},
+    {key:"leaves",label:lang==="en"?"Student leave":K("Destûra Xwendekaran"),badge:lrHeadInbox.pending.length},
     {key:"evalforms",label:lang==="en"?"Evaluation forms":K("Formên nirxandinê")},
     {key:"reports",label:lang==="en"?"Reports":K("Rapor")},
     {key:"profile",label:t.profile||(lang==="en"?"Profile":K("Profîl"))},
@@ -7929,6 +7930,7 @@ function AatHeadPanel({user,students,teachers,schedule,t,lang,toast,onLogout,onS
         {tab==="evalforms"&&<EvalFormsPanel user={user} academy="aat" area={area} teachers={teachers||[]} pickTeachers={aTeachers} schedule={[...aSchedule,...wsSchedule]} lang={lang} toast={toast}/>}
         {tab==="gatt"&&<HeadGuestAttendance user={user} students={aStudents} schedule={aSchedule} lang={lang} toast={toast}/>}
         {tab==="leaves"&&<>
+          <LeaveRequestInbox me={{no:myNo,name:user.name,area,isHead:true}} schedule={schedule||[]} students={students||[]} lang={lang} toast={toast}/>
           {!GEN&&wsStudents.length>0&&<div className="c-chips" style={{marginBottom:10}}>
             {[[false,W2h("Akademî","Academy"),"🎓"],[true,W2h("Atolye","Workshop"),"🛠"]].map(([k,l,ic])=><button key={String(k)} type="button" data-lv-scope={k?"ws":"aat"} className={"c-chip"+(lvWs===k?" on":"")} onClick={()=>setLvWs(k)}>{ic} {l}</button>)}</div>}
           <LeavesPanel key={lvWs?"ws":"aat"} user={user} students={(lvWs?wsStudents:aStudents).filter(s=>!s.isAdmin)} schedule={lvWs?wsSchedule:aSchedule} area={area} all={false} stuScope={GEN?aStudents:(lvWs?wsStudents:aStudents)} lang={lang} toast={toast}/></>}
@@ -8488,6 +8490,171 @@ function LessonCatalogPanel({teachers,schedule,lang,toast}){
         <button type="button" data-lesson-edit={d.id} aria-label="edit" onClick={()=>editForm(d)} style={ghost}>✏️</button>
         <button type="button" data-lesson-del={d.id} aria-label="delete" onClick={()=>del(d)} style={{...ghost,color:"var(--red)"}}>🗑</button>
       </div></div>)}
+  </div>);
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  İZİN TALEPLERİ — leaveRequests/{id}: öğrenci talep eder, karar verici onaylar / reddeder (gerekçe zorunlu)
+//   scope "lesson": belirli ders(ler) → dersin öğretmenlerine (biri karar verirse yeter; öğretmen yoksa dersin bölüm sorumlusuna)
+//   scope "day"   : tüm gün → öğrencinin o günlerdeki derslerinin HER BÖLÜMÜNÜN sorumlusuna (her sorumlu kendi bölümü için karar verir)
+//   {studentNo, studentId, studentName, area, scope, from, to, lessonIds[], lessonNames[], reason, status: pending|approved|rejected|partial,
+//    toTeacherNos[], areas[], decisions:{lesson|<alan>: {status, byNo, byName, note, at}}}
+//  Onay → studentLeaves belgesi yazılır (mevcut izin sistemi: yoklama listesinde görünmez, devamsızlık sayılmaz); red → öğrenciye gerekçe gider.
+// ══════════════════════════════════════════════════════════════════════
+function useLeaveReqs(clauses){
+  const [list,setList]=useState([]); const key=JSON.stringify(clauses||[]);
+  useEffect(()=>{
+    const F=window.__FB; if(!F||!F.isConfigured()||!clauses||!clauses.length){ setList([]); return; }
+    const srcs=clauses.map(()=>[]); const offs=[];
+    clauses.forEach((c,i)=>{ try{ offs.push(F.onSnapshot(F.query(F.collection(F.db,"leaveRequests"),F.where(c[0],c[1],c[2])),sn=>{
+      srcs[i]=sn.docs.map(d=>({...d.data(),id:d.id})); const seen=new Set(), all=[];
+      srcs.forEach(a=>a.forEach(r=>{ if(!seen.has(r.id)){ seen.add(r.id); all.push(r); } }));
+      setList(all.sort((a,b)=>((b.createdAt&&b.createdAt.seconds)||9e9)-((a.createdAt&&a.createdAt.seconds)||9e9)));
+    },e=>console.warn("[izin-talebi]",e&&e.code))); }catch(_){} });
+    return ()=>offs.forEach(o=>{ try{o();}catch(_){} });
+  },[key]);
+  return list;
+}
+const LR_DAYK=["Yekşem","Dûşem","Sêşem","Çarşem","Pêncşem","Înî","Şemî"];
+const lrOnDate=(ls,terms,date)=>ls.lessonType==="extra"?(ls.extraDates||[]).includes(date):(ls.day===LR_DAYK[new Date(date+"T12:00:00").getDay()]&&lessonOnDate(ls,terms,date));
+const lrDates=(from,to)=>{ const out=[]; const d=new Date(from+"T12:00:00"), e=new Date(to+"T12:00:00"); if(isNaN(d)||isNaN(e)) return out; for(let i=0;i<31&&d<=e;i++){ out.push(ymdLocal(d)); d.setDate(d.getDate()+1); } return out; };
+const lrStatusTx=(st,lang)=>({pending:["⏳",lang==="en"?"Pending":K("Li benda ye")],approved:["✅",lang==="en"?"Approved":K("Hate pejirandin")],rejected:["✖",lang==="en"?"Rejected":K("Nehat pejirandin")],partial:["◐",lang==="en"?"Partly approved":K("Beşek hate pejirandin")]}[st]||["",st]);
+function LeaveRequestForm({student,schedule,lang,toast}){
+  const F=window.__FB; const W2=(ku,en)=>lang==="en"?en:K(ku);
+  const terms=useTerms(); const today=ymdLocal(new Date());
+  const [scope,setScope]=useState("lesson"); const [from,setFrom]=useState(today); const [to,setTo]=useState(today);
+  const [sel,setSel]=useState({}); const [reason,setReason]=useState(""); const [busy,setBusy]=useState(false);
+  const mine=useLeaveReqs([["studentNo","==",String(student.no)]]);
+  const sched=schedule||[];
+  const dayLessons=sched.filter(l=>lrOnDate(l,terms,from)).sort((a,b)=>String(a.start||"").localeCompare(String(b.start||"")));
+  useEffect(()=>{ setSel({}); },[from,scope]);
+  async function submit(){
+    if(busy) return;
+    if(!reason.trim()){ toast("⚠ "+W2("Sedemê binivîse","Write the reason")); return; }
+    if(scope==="day"&&to<from){ toast("⚠ "+W2("Tarîxan kontrol bike","Check the dates")); return; }
+    let lessonIds=[],lessonNames=[],teachers=[],areas=[];
+    if(scope==="lesson"){
+      const chosen=dayLessons.filter(l=>sel[String(l.id)]).slice(0,8);
+      if(!chosen.length){ toast("⚠ "+W2("Herî kêm dersekê hilbijêre","Choose at least one lesson")); return; }
+      lessonIds=chosen.map(l=>l.id); lessonNames=chosen.map(l=>(l.name+(l.start?" "+l.start:"")).slice(0,80));
+      teachers=[...new Set(chosen.flatMap(entryTeacherNos))]; areas=[...new Set(chosen.map(l=>l.area).filter(Boolean))];
+    }else{
+      const ds=lrDates(from,to); const inRange=sched.filter(l=>ds.some(d=>lrOnDate(l,terms,d)));
+      areas=[...new Set(inRange.map(l=>l.area).filter(Boolean))]; if(!areas.length) areas=[student.area||"genel"];
+    }
+    setBusy(true);
+    try{
+      await F.addDoc(F.collection(F.db,"leaveRequests"),{studentNo:String(student.no),studentId:String(student.id!=null?student.id:student.fireId||""),studentName:student.name||"",area:student.area||"",
+        scope,from,to:scope==="lesson"?from:to,lessonIds,lessonNames,reason:reason.trim().slice(0,300),status:"pending",toTeacherNos:teachers,areas,decisions:{},createdAt:F.serverTimestamp()});
+      toast("📨 "+W2("Daxwaz hate şandin","Request sent")); setReason(""); setSel({});
+    }catch(e){ toast("❌ "+((e&&(e.code||e.message))||"error")); }
+    setBusy(false);
+  }
+  async function cancel(r){ if(!window.confirm(W2("Daxwaz were betalkirin?","Cancel this request?"))) return; try{ await F.deleteDoc(F.doc(F.db,"leaveRequests",r.id)); }catch(e){ toast("❌ "+((e&&(e.code||e.message))||"error")); } }
+  const box={background:"var(--surface)",border:"1px solid var(--border2)",borderRadius:12,padding:12,marginBottom:10};
+  const small={fontSize:11.5,color:"var(--text2)"};
+  const chip=on=>({padding:"7px 12px",borderRadius:20,fontSize:12.5,fontWeight:700,cursor:"pointer",border:"1.5px solid "+(on?"#0f2f38":"var(--border2)"),background:on?"#0f2f38":"var(--surface)",color:on?"#fff":"var(--text)"});
+  const dec=(r)=>Object.entries(r.decisions||{}).map(([k,d])=>({k,...d}));
+  return(<div data-leave-request="1">
+    <SectionHeader>🏷 {W2("Daxwaza destûrê","Leave request")}</SectionHeader>
+    <div style={box}>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+        <button type="button" data-lr-scope="lesson" onClick={()=>setScope("lesson")} style={chip(scope==="lesson")}>{W2("Dersek / çend ders","Specific lesson(s)")}</button>
+        <button type="button" data-lr-scope="day" onClick={()=>setScope("day")} style={chip(scope==="day")}>{W2("Tevahiya rojê","Whole day")}</button>
+      </div>
+      <div style={{...small,marginTop:6}}>{scope==="lesson"?W2("Daxwaz diçe mamosteyên wê/wan dersê.","The request goes to the teachers of that lesson."):W2("Daxwaz diçe berpirsê her beşa ku roja te de ders heye.","The request goes to the head of every department you have lessons in that day.")}</div>
+      <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
+        <div style={{flex:"1 1 150px"}}><div style={{...small,fontWeight:700,marginBottom:3}}>📅 {scope==="lesson"?W2("Roj","Day"):W2("Ji","From")}</div><DateInput value={from} id="lr-from" onChange={e=>{ setFrom(e.target.value); if(scope==="day"&&to<e.target.value) setTo(e.target.value); }}/></div>
+        {scope==="day"&&<div style={{flex:"1 1 150px"}}><div style={{...small,fontWeight:700,marginBottom:3}}>{W2("Heta","To")}</div><DateInput value={to} id="lr-to" min={from} onChange={e=>setTo(e.target.value)}/></div>}
+      </div>
+      {scope==="lesson"&&<><div style={{...small,fontWeight:700,margin:"10px 0 4px"}}>{W2("Di vê rojê de ders","Lessons that day")}</div>
+        {dayLessons.length===0&&<div data-lr-nolesson="1" style={{...small,color:"#b45309"}}>{W2("Di vê rojê de dersa te tune.","You have no lessons that day.")}</div>}
+        <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{dayLessons.map(l=>{ const on=!!sel[String(l.id)]; return <button key={l.id} type="button" data-lr-lesson={String(l.id)} aria-pressed={on} onClick={()=>setSel(x=>({...x,[String(l.id)]:!on}))} style={chip(on)}>{on?"✓ ":""}{l.start} {l.name}</button>; })}</div></>}
+      <div style={{...small,fontWeight:700,margin:"10px 0 3px"}}>{W2("Sedem","Reason")}</div>
+      <textarea aria-label={W2("Sedem","Reason")} data-lr-reason="1" value={reason} maxLength={300} onChange={e=>setReason(e.target.value)} placeholder={W2("Mînak: randevûya doktor","e.g. doctor appointment")} style={{width:"100%",minHeight:64,padding:"9px 11px",borderRadius:10,border:"1px solid var(--border2)",background:"var(--bg2)",color:"var(--text)",fontSize:13,fontFamily:"inherit",boxSizing:"border-box"}}/>
+      <button type="button" data-lr-send="1" disabled={busy} onClick={submit} style={{marginTop:10,width:"100%",padding:"12px",borderRadius:12,border:"none",background:"#0f2f38",color:"#fff",fontWeight:700,fontSize:14,cursor:"pointer"}}>📨 {W2("Daxwazê bişîne","Send request")}</button>
+    </div>
+    <SectionHeader>{W2("Daxwazên min","My requests")}</SectionHeader>
+    {mine.length===0&&<div style={{...box,textAlign:"center",...small}}>{W2("Hîn daxwaz tune.","No requests yet.")}</div>}
+    {mine.map(r=>{ const [ic,lb]=lrStatusTx(r.status,lang); return(
+      <div key={r.id} data-lr-mine={r.id} style={box}>
+        <div style={{display:"flex",gap:8,alignItems:"flex-start"}}>
+          <div style={{flex:1,minWidth:0}}><div style={{fontWeight:800,fontSize:13.5,color:"var(--text)"}}>{r.scope==="lesson"?(r.lessonNames||[]).join(", "):W2("Tevahiya rojê","Whole day")} <span style={small}>· {r.from===r.to?fmtDateTx(r.from):fmtDateTx(r.from)+" → "+fmtDateTx(r.to)}</span></div>
+            <div style={small}>{r.reason}</div></div>
+          <span data-lr-status={r.status} style={{fontSize:11.5,fontWeight:800,padding:"3px 9px",borderRadius:20,background:r.status==="approved"?"#e8f5ec":r.status==="rejected"?"#fdeaea":"#fff4e0",color:r.status==="approved"?"var(--green)":r.status==="rejected"?"var(--red)":"#b45309",whiteSpace:"nowrap"}}>{ic} {lb}</span>
+        </div>
+        {dec(r).map(d=><div key={d.k} style={{...small,marginTop:4,color:d.status==="rejected"?"var(--red)":"var(--text2)"}}>{d.status==="approved"?"✅":"✖"} {d.k==="lesson"?"":areaName(d.k,lang)+" · "}{d.byName||""}{d.note?" — "+d.note:""}</div>)}
+        {r.status==="pending"&&dec(r).length===0&&<div style={{...small,marginTop:4}}>⏳ {r.toTeacherNos&&r.toTeacherNos.length?W2("Li bendê mamoste","Waiting for the teacher"):W2("Li bendê berpirsê beşê","Waiting for the department head")}</div>}
+        {r.status==="pending"&&<button type="button" data-lr-cancel={r.id} onClick={()=>cancel(r)} style={{marginTop:8,padding:"6px 12px",borderRadius:9,border:"1px solid var(--border2)",background:"var(--bg2)",color:"var(--red)",fontSize:12,fontWeight:700,cursor:"pointer"}}>{W2("Betal bike","Cancel request")}</button>}
+      </div>); })}
+  </div>);
+}
+// Karar verici (öğretmen / bölüm sorumlusu) için gelen talepler. me: {no, name, area, isHead}
+function useLeaveInbox(me){
+  const myNo=String(me&&me.no||"");
+  const clauses=myNo?[["toTeacherNos","array-contains",myNo],...(me.isHead&&me.area?[["areas","array-contains",me.area]]:[])]:[];
+  const reqs=useLeaveReqs(clauses);
+  const keyFor=r=>{
+    const tn=(r.toTeacherNos||[]).map(String), ar=r.areas||[];
+    if(r.scope==="lesson") return (tn.includes(myNo)||(me.isHead&&tn.length===0&&ar.includes(me.area)))?"lesson":null;
+    return (me.isHead&&ar.includes(me.area))?me.area:null;
+  };
+  const rows=reqs.map(r=>({r,k:keyFor(r)})).filter(x=>x.k);
+  const pending=rows.filter(x=>!(x.r.decisions||{})[x.k]&&x.r.status!=="approved"&&x.r.status!=="rejected");
+  return {rows,pending,keyFor};
+}
+function LeaveRequestInbox({me,schedule,students,lang,toast}){
+  const F=window.__FB; const W2=(ku,en)=>lang==="en"?en:K(ku);
+  const {rows,pending}=useLeaveInbox(me); const terms=useTerms(); const [busy,setBusy]=useState(""); const [rej,setRej]=useState(null); const [note,setNote]=useState("");
+  const myNo=String(me.no||"");
+  const done=rows.filter(x=>(x.r.decisions||{})[x.k]).slice(0,15);
+  const small={fontSize:11.5,color:"var(--text2)"}; const box={background:"var(--surface)",border:"1px solid var(--border2)",borderRadius:12,padding:12,marginBottom:10};
+  async function decide(r,k,ok,why){
+    if(busy) return; setBusy(r.id);
+    try{
+      if(ok){
+        const stu=(students||[]).find(x=>String(x.no)===String(r.studentNo))||{};
+        const base={studentNo:String(r.studentNo),studentId:String(r.studentId||(stu.id!=null?stu.id:stu.fireId)||""),studentName:r.studentName||"",from:r.from,to:r.to,reason:r.reason,by:me.name||"",byNo:myNo,kid:false,requestId:r.id,createdAt:F.serverTimestamp()};
+        if(r.scope==="lesson"){
+          const ls=(schedule||[]).find(l=>String(l.id)===String(((r.lessonIds||[])[0])));
+          F.addDoc && await F.addDoc(F.collection(F.db,"studentLeaves"),{...base,area:me.isHead?me.area:((ls&&ls.area)||(r.areas||[])[0]||r.area||""),lessonIds:r.lessonIds||[],lessonNames:r.lessonNames||[]});
+        }else{
+          const doc0={...base,area:k};
+          if((r.areas||[]).length>1){   // birden çok bölüm: bu bölümün o günlerdeki dersleri
+            const ds=lrDates(r.from,r.to); const ls=(schedule||[]).filter(l=>l.area===k&&ds.some(d=>lrOnDate(l,terms,d))).slice(0,20);
+            doc0.lessonIds=ls.map(l=>l.id); doc0.lessonNames=ls.map(l=>(l.name+(l.start?" "+l.start:"")).slice(0,80));
+          }
+          await F.addDoc(F.collection(F.db,"studentLeaves"),doc0);
+        }
+      }
+      const decisions={...(r.decisions||{}),[k]:{status:ok?"approved":"rejected",byNo:myNo,byName:me.name||"",note:ok?"":String(why||"").slice(0,200),at:Date.now()}};
+      let status;
+      if(r.scope==="lesson") status=decisions[k].status;
+      else{ const ar=r.areas||[]; if(ar.every(a=>decisions[a])){ const v=ar.map(a=>decisions[a].status); status=v.every(x=>x==="approved")?"approved":v.every(x=>x==="rejected")?"rejected":"partial"; } else status="pending"; }
+      await F.updateDoc(F.doc(F.db,"leaveRequests",r.id),{decisions,status,decidedAt:F.serverTimestamp()});
+      toast(ok?"✅ "+W2("Destûr hate pejirandin","Leave approved"):"✖ "+W2("Daxwaz hate redkirin","Request rejected")); setRej(null); setNote("");
+    }catch(e){ toast("❌ "+((e&&(e.code||e.message))||"error")); }
+    setBusy("");
+  }
+  const line=(r,k)=>r.scope==="lesson"?"📚 "+(r.lessonNames||[]).join(", ")+" · "+fmtDateTx(r.from):"🗓 "+W2("Tevahiya rojê","Whole day")+" · "+(r.from===r.to?fmtDateTx(r.from):fmtDateTx(r.from)+" → "+fmtDateTx(r.to))+(me.isHead&&(r.areas||[]).length>1?" · "+areaName(k,lang):"");
+  return(<div data-leave-inbox="1" style={{marginBottom:14}}>
+    <div style={{fontWeight:800,color:"var(--text)",margin:"2px 0 8px"}}>📨 {W2("Daxwazên destûrê","Leave requests")} {pending.length>0&&<span className="c-badge" style={{marginLeft:6}}>{pending.length}</span>}</div>
+    {pending.length===0&&<div style={{...box,textAlign:"center",...small}}>{W2("Daxwaza li bendê tune.","No pending requests.")}</div>}
+    {pending.map(({r,k})=>(<div key={r.id} data-lr-req={r.id} style={box}>
+      <div style={{fontWeight:800,fontSize:13.5,color:"var(--text)"}}>{r.studentName||r.studentNo} <span style={small}>#{r.studentNo}</span></div>
+      <div style={{fontSize:12.5,color:"var(--text)",marginTop:2}}>{line(r,k)}</div>
+      <div style={{...small,marginTop:2}}>{W2("Sedem","Reason")}: {r.reason}</div>
+      {rej===r.id?<div style={{marginTop:8}}>
+        <textarea data-lr-note="1" aria-label={W2("Sedema redê","Rejection reason")} value={note} maxLength={200} onChange={e=>setNote(e.target.value)} placeholder={W2("Sedema redê binivîse (pêwîst e)","Write the reason for rejecting (required)")} style={{width:"100%",minHeight:56,padding:"8px 10px",borderRadius:10,border:"1px solid var(--border2)",background:"var(--bg2)",color:"var(--text)",fontSize:13,fontFamily:"inherit",boxSizing:"border-box"}}/>
+        <div style={{display:"flex",gap:8,marginTop:6}}>
+          <button type="button" data-lr-reject-send={r.id} disabled={!!busy} onClick={()=>{ if(!note.trim()){ toast("⚠ "+W2("Sedema redê pêwîst e","A reason is required")); return; } decide(r,k,false,note.trim()); }} style={{flex:1,padding:"9px",borderRadius:10,border:"none",background:"var(--red)",color:"#fff",fontWeight:700,fontSize:12.5,cursor:"pointer"}}>✖ {W2("Red bike","Reject")}</button>
+          <button type="button" onClick={()=>{ setRej(null); setNote(""); }} style={{padding:"9px 14px",borderRadius:10,border:"1px solid var(--border2)",background:"var(--bg2)",color:"var(--text)",fontWeight:700,fontSize:12.5,cursor:"pointer"}}>{W2("Betal","Cancel")}</button></div></div>
+      :<div style={{display:"flex",gap:8,marginTop:8}}>
+        <button type="button" data-lr-approve={r.id} disabled={!!busy} onClick={()=>decide(r,k,true)} style={{flex:1,padding:"9px",borderRadius:10,border:"none",background:"var(--green)",color:"#fff",fontWeight:700,fontSize:12.5,cursor:"pointer"}}>✓ {W2("Bipejirîne","Approve")}</button>
+        <button type="button" data-lr-reject={r.id} disabled={!!busy} onClick={()=>{ setRej(r.id); setNote(""); }} style={{flex:1,padding:"9px",borderRadius:10,border:"1.5px solid #e5a3a3",background:"var(--surface)",color:"var(--red)",fontWeight:700,fontSize:12.5,cursor:"pointer"}}>✖ {W2("Red bike","Reject")}</button></div>}
+    </div>))}
+    {done.length>0&&<details style={{marginTop:6}}><summary style={{cursor:"pointer",fontSize:12.5,fontWeight:700,color:"var(--text2)"}}>{W2("Biryarên dawî","Recent decisions")} ({done.length})</summary>
+      {done.map(({r,k})=>{ const d=(r.decisions||{})[k]; return <div key={r.id} data-lr-done={r.id} style={{...small,padding:"6px 0",borderTop:"1px solid var(--border2)"}}>{d.status==="approved"?"✅":"✖"} <b>{r.studentName||r.studentNo}</b> · {line(r,k)}{d.note?" — "+d.note:""}</div>; })}</details>}
   </div>);
 }
 
@@ -15251,13 +15418,14 @@ function TeacherPanel({teacher,students,schedule,t,lang,toast,onLogout,onDataCha
     return ()=>unsub();
   },[teacher.id, teacher.area]);
 
+  const lrInbox=useLeaveInbox({no:teacher.no,name:teacher.name,area:teacher.area,isHead:false});   // öğrencilerin ders için izin talepleri
   const navItems=[
     {key:"home",icon:"🏠",label:lang==="en"?"Schedule":K("Bername")},
     {key:"attendance",icon:"📋",label:lang==="en"?"Student attendance":K("Amadebûna Xwendekaran")},
     {key:"announce",icon:"📢",label:lang==="en"?"Announcements":K("Ragihandin"),badge:teacherAnnUnread},
     {key:"myclass",icon:"🏫",label:lang==="en"?"Homework · Messages":K("Erk û Peyam"),badge:msgUnreadCount},
     {key:"students",icon:"🎓",label:lang==="en"?"My Students":K("Xwendekarên Min")},
-    {key:"leaves",icon:"🏷",label:lang==="en"?"Leaves":K("Destûr")},
+    {key:"leaves",icon:"🏷",label:lang==="en"?"Leaves":K("Destûr"),badge:lrInbox.pending.length},
     {key:"seval",icon:"📝",label:lang==="en"?"Evaluation":K("Nirxandin"),badge:evPending},
     {key:"profile",icon:"👤",label:t.profile},
   ];
@@ -15624,7 +15792,9 @@ function TeacherPanel({teacher,students,schedule,t,lang,toast,onLogout,onDataCha
         {(view==="myclass"||view==="messages")&&(
           <TeacherClassHub key={view} initial={view==="messages"?"messages":"posts"} teacher={teacher} myStudents={myStudents} classGroups={myClassGroups} msgUnread={msgUnreadCount} lang={lang} t={t} toast={toast}/>
         )}
-        {view==="leaves"&&<LeavesPanel user={teacher} students={myStudents} schedule={mySchedule} stuScope={myStudents} teacherMode lang={lang} toast={toast}/>}
+        {view==="leaves"&&<>
+          <LeaveRequestInbox me={{no:teacher.no,name:teacher.name,area:teacher.area,isHead:false}} schedule={schedule} students={students} lang={lang} toast={toast}/>
+          <LeavesPanel user={teacher} students={myStudents} schedule={mySchedule} stuScope={myStudents} teacherMode lang={lang} toast={toast}/></>}
         {view==="students"&&(
           <>
             {/* Student management */}
@@ -16714,6 +16884,7 @@ function StudentPanel({student,schedule,t,lang,toast,onLogout,onDataChange,onSet
     {key:"messages",icon:"💬", label:lang==="en"?"Messages":K("Peyam"), badge:studentMsgUnread},
     {key:"schedule",icon:"📅", label:t.schedule},
     {key:"attend", icon:"📋", label:lang==="en"?"My Attendance":K("Amadebûna Min")},
+    {key:"leavereq", icon:"🏷", label:lang==="en"?"Leave request":K("Daxwaza destûrê")},
     {key:"teval",   icon:"⭐", label:lang==="en"?"Evaluation":K("Nirxandin"), badge:tevPending},
     {key:"feedback",icon:"💡", label:lang==="en"?"Feedback":K("Pêşniyar")},
     {key:"profile", icon:"👤", label:t.profile},
@@ -17153,6 +17324,7 @@ function StudentPanel({student,schedule,t,lang,toast,onLogout,onDataChange,onSet
 
         {/* ── ANKÊT (Student Surveys) ── */}
         {view==="attend"&&<StudentAttView student={student} lang={lang} toast={toast}/>}
+        {view==="leavereq"&&<LeaveRequestForm student={student} schedule={mySchedule} lang={lang} toast={toast}/>}
         {view==="teval"&&<StudentTeacherEval student={student} teachers={myTeachers} lang={lang} toast={toast} ef={sEf}/>}
 
         {/* ── PÊŞNİYAR / ŞİKAYET (Feedback) ── */}
