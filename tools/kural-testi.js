@@ -610,6 +610,28 @@ const { ref, uploadString, uploadBytes, getBytes, listAll } = require('firebase/
   await t('Genel sorumlu: başka bölüme ders YAZAMAZ (yalnız genel alan)', setDoc(doc(as('96202602@ogretmen.aat'), 'schedule/SG1'), { area: 'dans', name: 'x' }), false);
   await t('Genel sorumlu: GENEL alana da ders YAZAMAZ', setDoc(doc(as('96202602@ogretmen.aat'), 'schedule/SG2'), { area: 'genel', name: 'Ortak' }), false);
   await t('Genel sorumlu: başka bölümün dersini SİLEMEZ', deleteDoc(doc(as('96202602@ogretmen.aat'), 'schedule/SA1')), false);
+  // İzin talepleri (leaveRequests): öğrenci kendi adına talep eder; karar verici yalnız karar alanlarını değiştirir
+  const lreq = (x) => ({ studentNo: '10202601', studentId: 'S1', studentName: 'Ö', area: 'tiyatro', scope: 'lesson', from: '2026-10-26', to: '2026-10-26', lessonIds: ['SM3'], lessonNames: ['Şano 3'], reason: 'Doktor', status: 'pending', toTeacherNos: ['11202601'], areas: ['tiyatro'], decisions: {}, createdAt: new Date(), ...(x || {}) });
+  await t('Talep: öğrenci KENDİ adına izin talebi yazar', setDoc(doc(student, 'leaveRequests/LR1'), lreq()), true);
+  await t('Talep: öğrenci başkası adına talep YAZAMAZ', setDoc(doc(student, 'leaveRequests/LR2'), lreq({ studentNo: '10202602' })), false);
+  await t('Talep: öğrenci hazır "onaylı" talep YAZAMAZ', setDoc(doc(student, 'leaveRequests/LR3'), lreq({ status: 'approved' })), false);
+  await t('Talep: öğrenci kararı önceden dolduramaz', setDoc(doc(student, 'leaveRequests/LR4'), lreq({ decisions: { lesson: { status: 'approved' } } })), false);
+  await t('Talep: gerekçesiz talep YAZILAMAZ', setDoc(doc(student, 'leaveRequests/LR5'), lreq({ reason: '' })), false);
+  await t('Talep: öğretmen yazamaz', setDoc(doc(teacher, 'leaveRequests/LR6'), lreq()), false);
+  await t('Talep: öğrenci kendi talebini okur', getDoc(doc(student, 'leaveRequests/LR1')), true);
+  await t('Talep: dersin öğretmeni (11202601) kendine yönlenen talebi okur', getDoc(doc(teacher, 'leaveRequests/LR1')), true);
+  await t('Talep: yönlendirilmeyen öğretmen talebi OKUYAMAZ', getDoc(doc(as('21202601@ogretmen.aat'), 'leaveRequests/LR1')), false);
+  await t('Talep: dersin öğretmeni karar yazar (decisions + status)', updateDoc(doc(teacher, 'leaveRequests/LR1'), { decisions: { lesson: { status: 'approved', byNo: '11202601', byName: 'M', note: '', at: 1 } }, status: 'approved', decidedAt: new Date() }), true);
+  await t('Talep: karar veren talebin içeriğini (sebep) DEĞİŞTİREMEZ', updateDoc(doc(teacher, 'leaveRequests/LR1'), { reason: 'başka' }), false);
+  await t('Talep: yönlendirilmeyen öğretmen karar YAZAMAZ', updateDoc(doc(as('21202601@ogretmen.aat'), 'leaveRequests/LR1'), { status: 'rejected' }), false);
+  await t('Talep: öğrenci kararı değiştiremez', updateDoc(doc(student, 'leaveRequests/LR1'), { status: 'pending', decisions: {} }), false);
+  await t('Talep: öğrenci kararlanmış talebi silemez', deleteDoc(doc(student, 'leaveRequests/LR1')), false);
+  await t('Talep: bölüm sorumlusu (tiyatro) tüm gün talebini okur ve karar verir', setDoc(doc(student, 'leaveRequests/LR7'), lreq({ scope: 'day', lessonIds: [], lessonNames: [], toTeacherNos: [], areas: ['tiyatro', 'muzik'] })), true);
+  await t('Talep: tiyatro sorumlusu kendi bölümünün talebini okur', getDoc(doc(head, 'leaveRequests/LR7')), true);
+  await t('Talep: tiyatro sorumlusu karar yazar', updateDoc(doc(head, 'leaveRequests/LR7'), { decisions: { tiyatro: { status: 'approved', byNo: '96202601', byName: 'B', note: '', at: 1 } }, status: 'pending', decidedAt: new Date() }), true);
+  await t('Talep: öğrenci bekleyen talebini siler (iptal)', deleteDoc(doc(student, 'leaveRequests/LR7')), true);
+  await t('Talep: izin belgesi requestId alanı kabul edilir (onaylayan öğretmen)', setDoc(doc(teacher, 'studentLeaves/LRX'), { studentNo: '10202601', studentId: 'S1', studentName: 'Ö', area: 'tiyatro', from: '2026-10-26', to: '2026-10-26', reason: 'Doktor', by: 'M', byNo: '11202601', kid: false, lessonIds: ['SM3'], lessonNames: ['Şano 3'], requestId: 'LR1', createdAt: new Date() }), true);
+
   // Ders kataloğu (lessons): yalnız Öğrenci İşleri / yönetici yazar; üyeler okur
   await t('Katalog: Öğrenci İşleri ders tanımlar', setDoc(doc(as('98202601@ogretmen.aat'), 'lessons/LD1'), { name: 'Temel Oyunculuk', area: 'tiyatro', teacherNos: ['11202601', '21202601'] }), true);
   await t('Katalog: B.sorumlusu ders tanımlayamaz', setDoc(doc(head, 'lessons/LD2'), { name: 'x', area: 'tiyatro' }), false);

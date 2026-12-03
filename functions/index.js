@@ -172,6 +172,34 @@ exports.pushMessage = onDocumentCreated("messages/{id}", async (ev) => {
   await push(docs, l => ({ title: tx(l, "msg"), body: (m.anonymous ? "" : (m.from ? m.from + ": " : "")) + (m.subject || m.body || "") }), "/app/", "aat-msg");
 });
 
+// İzin talebi: dersin öğretmenlerine (ya da öğretmen yoksa / tüm gün için bölüm sorumlularına) bildirim; karar verilince öğrenciye bildirim (red gerekçesiyle)
+const { onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const LRTX = {
+  ku: { t: "🏷 Daxwaza destûrê", ok: "✅ Daxwaza destûrê hate pejirandin", no: "✖ Daxwaza destûrê nehat pejirandin", day: "Tevahiya rojê" },
+  tr: { t: "🏷 İzin talebi", ok: "✅ İzin talebin onaylandı", no: "✖ İzin talebin reddedildi", day: "Tüm gün" },
+  en: { t: "🏷 Leave request", ok: "✅ Your leave request was approved", no: "✖ Your leave request was rejected", day: "Whole day" }
+};
+exports.pushLeaveRequest = onDocumentCreated("leaveRequests/{id}", async (ev) => {
+  const r = ev.data && ev.data.data(); if (!r) return;
+  let docs = [];
+  if ((r.toTeacherNos || []).length) docs = (await tokens("aat", "no", r.toTeacherNos)).filter(d => d.get("role") !== "student");
+  else for (const a of (r.areas || [])) docs = docs.concat((await tokens("aat", "area", a)).filter(d => d.get("role") === "head"));
+  if (!docs.length) return;
+  await push(docs, l => ({ title: (LRTX[l] || LRTX.ku).t, body: (r.studentName || r.studentNo) + ": " + (r.scope === "lesson" ? (r.lessonNames || []).join(", ") : (LRTX[l] || LRTX.ku).day) + " — " + (r.reason || "") }), "/app/", "aat-lr-" + ev.params.id);
+});
+exports.pushLeaveDecision = onDocumentUpdated("leaveRequests/{id}", async (ev) => {
+  const b = (ev.data && ev.data.before && ev.data.before.data()) || {}, a = (ev.data && ev.data.after && ev.data.after.data()) || {};
+  const bd = b.decisions || {}, ad = a.decisions || {};
+  const ch = Object.keys(ad).filter(k => ad[k] && ad[k].status && (!bd[k] || bd[k].status !== ad[k].status));
+  if (!ch.length || !a.studentNo) return;
+  const docs = (await tokens("aat", "no", String(a.studentNo))).filter(d => d.get("role") === "student");
+  if (!docs.length) return;
+  for (const k of ch) {
+    const d = ad[k];
+    await push(docs, l => ({ title: (LRTX[l] || LRTX.ku).t, body: (d.status === "approved" ? (LRTX[l] || LRTX.ku).ok : (LRTX[l] || LRTX.ku).no) + (d.note ? " — " + d.note : "") }), "/app/", "aat-lrd-" + ev.params.id + "-" + k);
+  }
+});
+
 // Ana akademi: duyuru
 exports.pushAnnouncement = onDocumentCreated("announcements/{id}", async (ev) => {
   const a = ev.data && ev.data.data(); if (!a) return;
