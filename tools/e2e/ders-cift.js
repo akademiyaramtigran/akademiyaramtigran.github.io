@@ -42,6 +42,7 @@ async function routes(ctx) {
   await put('students/S1', { no: '20202601', name: 'Rojîn Aram', area: 'tiyatro', fireId: 'S1', id: 101 });
   await put('students/S2', { no: '20202602', name: 'Baran Şêx', area: 'muzik', fireId: 'S2', id: 102 });
   await put('classes/G1', { kind: 'general', name: 'Giştî', area: 'genel', studentNos: ['20202601', '20202602'] });
+  await put('lessons/LZD', { name: 'Ziman Dubare', area: 'genel', category: 'main', classId: 'G1', teacherNos: [], teacherNames: [] });
   // Haftalık ders + aynı güne yanlışlıkla açılmış tek seferlik ders (yoklaması tek seferlikte)
   await put('schedule/LW', { id: 'LW', fireId: 'LW', classId: 'G1', area: 'genel', name: 'Ziman', lessonType: 'main', day: DAY, from: ymd(from), start: '09:30', end: '12:00', teacherNo: '71202602', teacherName: 'Ömer' });
   await put('schedule/LO', { id: 'LO', fireId: 'LO', classId: 'G1', area: 'genel', name: 'Ziman', lessonType: 'extra', extraDates: [PAST], start: '09:30', end: '12:00', teacherNo: '71202602', teacherName: 'Ömer' });
@@ -84,8 +85,7 @@ async function routes(ctx) {
   await rp.evaluate(() => [...document.querySelectorAll('.area-card')].find(x => x.textContent.includes('Hemû Xwendekar')).click()); await rp.waitForTimeout(1200);
   await rp.evaluate(() => document.querySelector('[data-area-tab="schedule"]').click()); await rp.waitForTimeout(1500);
   await rp.click('[data-add-lesson]'); await rp.waitForTimeout(1000);
-  await rp.locator('select:has(option[value="G1"])').selectOption('G1');
-  await rp.locator('input[placeholder="Armoni – Gr. A"]').fill('Ziman Dubare');
+  await rp.locator('[data-add-lesson-def]').selectOption('LZD');
   await rp.evaluate(() => { const i = document.querySelector('[data-weekly] input'); if (!i.checked) i.click(); }); await rp.waitForTimeout(200);
   dialogs = []; answer = false;
   await rp.evaluate(() => [...document.querySelectorAll('button')].filter(x => x.offsetParent && x.textContent.includes('Bernameyê Zêde Bike')).pop().click()); await rp.waitForTimeout(2000);

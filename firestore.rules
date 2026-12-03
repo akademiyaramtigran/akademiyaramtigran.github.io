@@ -261,8 +261,13 @@ service cloud.firestore {
       allow read: if member();
       // Ders programı: yönetici (hepsi) + bölüm sorumlusu (kendi bölümü; genel sorumlu hepsi). Atölye dersini (ws_) de bölüm sorumlusu yazar; Öğrenci İşleri program yazmaz.
       // Ders programı: Öğrenci İşleri + yönetici (hepsi) ve bölüm sorumlusu (kendi bölümü; genel sorumlu genel alan)
-      allow create, update: if isRegistrar() || headSchedWrite();
-      allow delete: if isRegistrar() || (aatHead() && resource.data.get('area', '') == headArea());
+      // Ders ve program kurulumu YALNIZ Öğrenci İşleri / yönetici (bölüm sorumluları programı görür; günlük işlemleri attendance / lessonSubs ile yapar)
+      allow create, update, delete: if isRegistrar();
+    }
+    // Ders kataloğu (ders + öğretmenler + sınıf): programdaki kayıtlar bu tanıma bağlanır. Yazan: Öğrenci İşleri / yönetici
+    match /lessons/{id} {
+      allow read: if member();
+      allow create, update, delete: if isRegistrar();
     }
     // Sınıflar: öğrencinin sınıfı students.classLevel; sınıf öğretmeni burada (doc id = <alan>_<seviye>)
     // Sınıflar: bölüm sorumlusu KENDİ bölümünün sınıflarını açar / düzenler (genel sorumlu: bütün bölümlerin + genel sınıflar);
@@ -285,7 +290,8 @@ service cloud.firestore {
       return request.resource.data.get('lessonId', '') is string && request.resource.data.get('lessonId', '') != ''
         && exists(clsDoc(sc, request.resource.data.lessonId))
         && get(clsDoc(sc, request.resource.data.lessonId)).data.get('classId', '') == request.resource.data.classId
-        && string(get(clsDoc(sc, request.resource.data.lessonId)).data.get('teacherNo', '')) == prefix();
+        && (string(get(clsDoc(sc, request.resource.data.lessonId)).data.get('teacherNo', '')) == prefix()
+            || prefix() in get(clsDoc(sc, request.resource.data.lessonId)).data.get('teacherNos', []));
     }
     function classPostOk(c, sc) {
       return request.resource.data.teacherNo == prefix()
@@ -464,7 +470,7 @@ service cloud.firestore {
       let lf = d.get('lessonFire', '');
       let dt = d.get('date', '');
       return (staffW() || aatHead()) && lf is string && lf != '' && dt is string && dt != ''
-        && ((exists(schedPath(lf)) && string(get(schedPath(lf)).data.get('teacherNo', '')) == prefix())
+        && ((exists(schedPath(lf)) && (string(get(schedPath(lf)).data.get('teacherNo', '')) == prefix() || prefix() in get(schedPath(lf)).data.get('teacherNos', [])))
             || (exists(/databases/$(database)/documents/lessonSubs/$(lf + '_' + dt))
                 && string(get(/databases/$(database)/documents/lessonSubs/$(lf + '_' + dt)).data.get('teacherNo', '')) == prefix()));
     }

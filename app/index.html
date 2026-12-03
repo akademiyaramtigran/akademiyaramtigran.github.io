@@ -4039,8 +4039,8 @@ const ICO={trash:"M4 7h16M9 7V4.5h6V7m-8.5 0 1 12.5h9l1-12.5M10 11v5.5M14 11v5.5
 const NAV_ICO={home:"today",attendance:"att",scanner:"qr",checkin:"qr",myclass:"cls",sinif:"cls",students:"users",schedule:"cal",
   qad:"music",serledan:"inbox",announce:"ann",announcements:"ann",messages:"msg",feedback:"note",alerts:"bell",
   press:"news",nuce:"news",arsiv:"archive",reports:"report",rapor:"report",surveys:"poll",anket:"poll",evaluation:"star",seval:"star",teval:"star",gatt:"att",
-  profile:"user",zarok:"kid",leaves:"leave",evalforms:"star"};
-const NAV_GRP={zarok:"zarok",home:"ders",attendance:"ders",scanner:"ders",checkin:"ders",myclass:"ders",sinif:"ders",students:"ders",schedule:"ders",gatt:"ders",
+  profile:"user",zarok:"kid",leaves:"leave",evalforms:"star",dersler:"book",lessons:"book",program:"cal"};
+const NAV_GRP={zarok:"zarok",home:"ders",attendance:"ders",scanner:"ders",checkin:"ders",myclass:"ders",sinif:"ders",students:"ders",schedule:"ders",gatt:"ders",dersler:"ders",lessons:"ders",program:"ders",
   qad:"kayit",serledan:"kayit",announce:"iletisim",announcements:"iletisim",messages:"iletisim",feedback:"iletisim",alerts:"iletisim",
   press:"yayin",nuce:"yayin",arsiv:"yayin",reports:"rapor",rapor:"rapor",surveys:"nirx",anket:"nirx",evaluation:"nirx",seval:"nirx",teval:"nirx",evalforms:"nirx",profile:"hesap",leaves:"ders"};
 const NAV_GRP_ORDER=["kayit","ders","iletisim","yayin","nirx","rapor","zarok","","hesap"];
@@ -5214,52 +5214,39 @@ function lessonTeacherOptions(teachers,area,lang){
 function AddLessonSheet({open,onClose,defaultArea,defaultClassId,t,lang,toast,onSave,teachers,lockArea=false,schedule,scope}){
   // Takvimden gün seçilir: ders o güne eklenir; "Her hafta tekrarlansın" işaretliyse o günden itibaren
   // her hafta aynı gün ve saatte tekrarlar (dönem seçilirse dönem bitişine kadar).
-  const [area,setArea]=useState(defaultArea||"sinema");
-  const [classId,setClassId]=useState(defaultClassId||""); // "" = sınıfsız (alanın bütün öğrencileri)
+  const lessonsAll=useLessons(!!open);
+  // Programa YALNIZ katalogdaki (Dersler bölümünde tanımlı) dersler atanır: ders, sınıf ve öğretmenler dersten gelir
+  const catalogOpts=lessonsAll.filter(d=>(scope==="ws"?d.category==="workshop":scope==="main"?d.category!=="workshop":true)
+    &&(!defaultClassId||d.classId===defaultClassId)&&(!(lockArea&&defaultArea)||d.area===defaultArea))
+    .sort((a,b)=>String(a.area).localeCompare(String(b.area))||String(a.name||"").localeCompare(String(b.name||"")));
+  const [defId,setDefId]=useState("");
+  const def=catalogOpts.find(x=>x.id===defId)||null;
   const clsDocs=useClassDocs("classes",!!open);
-  // scope "main": yalnız akademi sınıfları ve ana/ek ders türleri · scope "ws": yalnız atölye sınıfları, tür her zaman atölye
-  const clsOpts=lessonClassOptions(clsDocs,area).filter(d=>scope==="ws"?isWsClass(d):scope==="main"?!isWsClass(d):true);
   const terms=useTerms();
   const [term,setTerm]=useState(terms.activeId||"");
   useEffect(()=>{ if(!term&&terms.activeId) setTerm(terms.activeId); },[terms.activeId]);
-  const [teacherNo,setTeacherNo]=useState(""); // "" = atanmamış (alan öğretmenleri görür)
-  const [name,setName]=useState("");
   const [date,setDate]=useState(()=>ymdLocal(new Date()));
   const [weekly,setWeekly]=useState(false);
-  const [category,setCategory]=useState(scope==="ws"?"workshop":"main"); // main | extra | workshop — tekrardan bağımsız
-  const [guest,setGuest]=useState("");
   const [start,setStart]=useState("09:00");
   const [end,setEnd]=useState("10:30");
   const [loc,setLoc]=useState("");
   const DAY_OF=["Yekşem","Dûşem","Sêşem","Çarşem","Pêncşem","Înî","Şemî"];
 
-  useEffect(()=>{if(defaultArea) setArea(defaultArea);},[defaultArea]);
-  useEffect(()=>{setClassId(defaultClassId||"");},[defaultClassId]);
-  // Sınıf seçilince sınıf öğretmeni ön seçili gelir
-  useEffect(()=>{ const d=clsDocs.find(x=>x.id===classId); if(d&&!teacherNo&&(d.teacherNos||[]).length) setTeacherNo(String(d.teacherNos[0])); },[classId,clsDocs.length]);
 
   function handleSave(){
-    if(!name.trim()){toast("⚠ "+t.lessonName); return;}
-    // Yoklama listesi sınıftan gelir: ders bir sınıfa bağlı olmalı
-    if(!clsOpts.some(d=>d.id===classId)){ toast("⚠ "+(clsOpts.length?(lang==="en"?"Choose a class":K("Sinifekê hilbijêre")):(lang==="en"?"This field has no class yet — ask Student Affairs to open one":K("Di vê qadê de hîn sinif tune — ji Karûbarên Xwendekaran bixwaze ku sinifekê veke"))),5000); return; }
+    if(!def){ toast("⚠ "+(lang==="en"?"Choose a lesson":K("Dersekê hilbijêre"))); return; }
     if(!date){ toast("⚠ "+(lang==="en"?"Choose a day on the calendar":K("Rojekê ji salnameyê hilbijêre"))); return; }
     if(end<=start){ toast("⚠ "+(lang==="en"?"Check the start and end time":K("Saeta destpêk û dawiyê kontrol bike"))); return; }
-    const tcSel=(teachers||[]).find(x=>x.no===teacherNo);
     const day=DAY_OF[new Date(date+"T12:00:00").getDay()];
     const ls={
-      id:Date.now(),area,name:name.trim(),start,end,loc:loc||"—",
-      classId:clsOpts.some(d=>d.id===classId)?classId:null,
+      id:Date.now(),start,end,loc:loc||"—",
       lessonType: weekly?"main":"extra",
-      category,
-      guestTeacher: teacherNo==="__guest"?guest.trim().slice(0,80):null,
       day: weekly?day:null,
       from: weekly?date:null,          // haftalık tekrar bu günden başlar
       term: weekly&&term?term:null,
       extraDates: weekly?null:[date],
-      teacherNo: teacherNo&&teacherNo!=="__guest"?teacherNo:null,
-      teacherName: tcSel?tcSel.name:null,
+      ...lessonEntryFields(def,teachers),
     };
-    if(teacherNo==="__guest"&&!guest.trim()){ toast("⚠ "+(lang==="en"?"Write the guest teacher's name":K("Navê mamosteyê mêvan binivîse"))); return; }
     // Çakışma: aynı sınıfa (sınıfsızsa aynı alana) aynı gün ve örtüşen saatte zaten ders varsa uyar
     const DOWK=d=>DAY_OF[new Date(d+"T12:00:00").getDay()];
     const clash=(schedule||[]).filter(x=>{
@@ -5275,46 +5262,23 @@ function AddLessonSheet({open,onClose,defaultArea,defaultClassId,t,lang,toast,on
         +(lang==="en"?"Add anyway?":K("Dîsa jî were zêdekirin?")))) return;
     }
     onSave(ls);
-    toast("✓ "+name.trim()+" · "+fmtDateTx(date)+(weekly?" · 🔁":""));
-    setName(""); setLoc("");
+    toast("✓ "+def.name+" · "+fmtDateTx(date)+(weekly?" · 🔁":""));
+    setLoc("");
   }
 
   return(
     <Sheet open={open} onClose={onClose} title={"➕ "+t.addLesson}>
-      <FieldWrap label={t.artField}>
-        <select style={selectStyle} value={area} disabled={lockArea} onChange={e=>{setArea(e.target.value);setClassId("");}}>
-          {AREAS.map(a=>(<option key={a.key} value={a.key}>{a.icon} {areaName(a.key,lang)}</option>))}
+      <FieldWrap label={"📚 "+(lang==="en"?"Lesson":K("Ders"))}>
+        <select style={selectStyle} data-add-lesson-def="1" value={defId} onChange={e=>setDefId(e.target.value)}>
+          <option value="">— {lang==="en"?"Choose a lesson":K("Dersekê hilbijêre")}</option>
+          {catalogOpts.map(d=>(<option key={d.id} value={d.id}>{AREA_MAP[d.area]?AREA_MAP[d.area].icon+" ":""}{d.name} · {areaName(d.area,lang)}</option>))}
         </select>
+        {catalogOpts.length===0&&<div data-no-catalog="1" style={{fontSize:11.5,color:"#b45309",marginTop:6}}>⚠ {lang==="en"?"No lessons defined yet — create the lesson first in the “Lessons” section.":K("Hîn ders nehatiye çêkirin — pêşî di beşa “Ders” de ders çêke.")}</div>}
+        {def&&<div data-add-lesson-sum="1" style={{marginTop:8,padding:"9px 11px",borderRadius:10,background:"var(--bg2)",border:"1px solid var(--border2)",fontSize:12,color:"var(--text)",lineHeight:1.6}}>
+          <b>{def.name}</b> · {lessonCatLabel(def.category||"main")}<br/>
+          🏫 {(()=>{ const d=clsDocs.find(x=>x.id===def.classId); return d?lessonClassOptTx(d):"—"; })()} · 👩‍🏫 {(def.teacherNos||[]).length?(def.teacherNames||[]).join(", "):(def.guestTeacher?"🎟 "+def.guestTeacher:"—")}
+        </div>}
       </FieldWrap>
-      {/* Sınıf: ders yalnızca bu sınıfın öğrencilerine görünür, yoklama listesi bu sınıftır */}
-      <FieldWrap label={"🏫 "+(lang==="en"?"Class":K("Sinif"))}>
-        <select style={selectStyle} value={classId} onChange={e=>setClassId(e.target.value)}>
-          <option value="">— {lang==="en"?"Choose a class":K("Sinifekê hilbijêre")}</option>
-          {clsOpts.map(d=>(<option key={d.id} value={d.id}>{lessonClassOptTx(d)} ({(d.studentNos||[]).length})</option>))}
-        </select>
-      </FieldWrap>
-      <FieldWrap label={t.lessonName}>
-        <input style={inputStyle} value={name} onChange={e=>setName(e.target.value)} placeholder="Armoni – Gr. A"/>
-      </FieldWrap>
-      {/* Ders öğretmeni — atanırsa yalnızca o öğretmen görür */}
-      <FieldWrap label={(lang==="en"?"Teacher":K("Mamosteyê Dersê"))}>
-        <select style={selectStyle} value={teacherNo} onChange={e=>setTeacherNo(e.target.value)}>
-          <option value="">— {lang==="en"?"Unassigned (all field teachers see it)":K("Ne diyar (hemû mamosteyên qadê dibînin)")}</option>
-          <option value="__guest">🎟 {lang==="en"?"Guest teacher (attendance by the department head)":K("Mamosteyê mêvan (amadebûnê berpirsê beşê digire)")}</option>
-          {lessonTeacherOptions(teachers,area,lang)}
-        </select>
-      </FieldWrap>
-      {teacherNo==="__guest"&&<FieldWrap label={lang==="en"?"Guest teacher's name":K("Navê mamosteyê mêvan")}>
-        <input style={inputStyle} value={guest} maxLength={80} onChange={e=>setGuest(e.target.value)} data-guest-name="1" placeholder="…"/>
-        <div style={{fontSize:11,color:"var(--text2)",marginTop:4}}>📋 {lang==="en"?"The department head takes this lesson's attendance (by hand or by card).":K("Amadebûna vê dersê berpirsê beşê digire (bi destan an bi kartê).")}</div>
-      </FieldWrap>}
-      {scope!=="ws"&&<FieldWrap label={lang==="en"?"Lesson type":K("Cureyê dersê")}>
-        <div style={{display:"flex",gap:8}}>
-          {LESSON_CATS.filter(([k])=>scope!=="main"||k!=="workshop").map(([k])=>[k,(k==="main"?lessonIcon({area}):k==="extra"?"➕":"🛠")+" "+lessonCatLabel(k)]).map(([k,l])=>(
-            <button key={k} type="button" data-cat={k} onClick={()=>setCategory(k)} style={{flex:1,padding:"10px 6px",borderRadius:10,fontSize:12.5,fontWeight:700,cursor:"pointer",
-              border:"1.5px solid "+(category===k?"#0f2f38":"var(--border2)"),background:category===k?"#0f2f38":"var(--bg2)",color:category===k?"#fff":"var(--text)"}}>{l}</button>))}
-        </div>
-      </FieldWrap>}
       <FieldWrap label={"📅 "+(lang==="en"?"Day":K("Roj"))}>
         <DateInput value={date} onChange={e=>setDate(e.target.value)} id="ls-date"/>
       </FieldWrap>
@@ -8378,6 +8342,155 @@ function lessonClassOptions(docs,area,keepId){
 }
 const lessonClassOptTx=d=>d.kind==="workshop"?"🛠 "+(d.name||""):classNameTx(d.name);
 
+// ══════════════════════════════════════════════════════════════════════
+//  DERS KATALOĞU — lessons/{id}: {name, area, category (main|extra|workshop), classId, teacherNos[], teacherNames[], guestTeacher}
+//  Sıra: öğrenci + öğretmen kaydı → DERS (burada; öğretmenler ve sınıf atanır) → PROGRAM (derse gün + saat) → yoklama.
+//  Programdaki her kayıt (schedule) bir derse bağlanır (lessonDefId) ve ad / alan / sınıf / öğretmen alanlarını dersten alır (kopya);
+//  ders değişince programdaki kayıtlara yayılır. Yazan: yalnız Öğrenci İşleri / yönetici.
+// ══════════════════════════════════════════════════════════════════════
+function useLessons(enabled=true){ return useClassDocs("lessons",enabled); }
+const teacherFields=(nos,teachers)=>{ const list=[...new Set((nos||[]).map(String).filter(Boolean))]; const names=list.map(n=>{ const t=(teachers||[]).find(x=>String(x.no)===n); return t?t.name:n; });
+  return {teacherNo:list[0]||null,teacherName:names.join(", ")||null,teacherNos:list,teacherNames:names}; };
+const lessonEntryFields=(def,teachers)=>({name:def.name,area:def.area,category:def.category||"main",classId:def.classId||null,
+  guestTeacher:(def.teacherNos||[]).length?null:(def.guestTeacher||null),lessonDefId:def.id,...teacherFields(def.teacherNos,teachers)});
+const entryTeacherNos=l=>[...new Set((Array.isArray(l&&l.teacherNos)&&l.teacherNos.length?l.teacherNos:(l&&l.teacherNo?[l.teacherNo]:[])).map(String))];
+const hashKey=k=>{ let h=5381; for(let i=0;i<k.length;i++) h=((h<<5)+h+k.charCodeAt(i))>>>0; return h.toString(36); };
+// Mevcut program kayıtlarını (derse bağlı olmayanları) ders tanımlarına gruplar: aynı ad + alan + tür + sınıf + öğretmenler = bir ders
+function planLessonMigration(schedule){
+  const groups=new Map();
+  (schedule||[]).filter(l=>!l.lessonDefId).forEach(l=>{
+    const nos=entryTeacherNos(l).sort(), cat=lessonCat(l), nm=String(l.name||"").trim();
+    const key=[l.area||"",cat,l.classId||"",nm.toLocaleLowerCase(),nos.join(","),String(l.guestTeacher||"").trim()].join("|");
+    const g=groups.get(key)||{key,id:"M"+hashKey(key),name:nm,area:l.area||"genel",category:cat,classId:l.classId||null,teacherNos:nos,guest:String(l.guestTeacher||"").trim()||null,entries:[]};
+    g.entries.push(l); groups.set(key,g); });
+  return [...groups.values()].sort((a,b)=>String(a.area).localeCompare(String(b.area))||a.name.localeCompare(b.name));
+}
+function downloadJSON(filename,obj){ const blob=new Blob([JSON.stringify(obj,null,1)],{type:"application/json"}); const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=filename; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000); }
+function LessonCatalogPanel({teachers,schedule,lang,toast}){
+  const F=window.__FB; const W2=(ku,en)=>lang==="en"?en:K(ku);
+  const lessons=useLessons(); const clsDocs=useClassDocs("classes");
+  const [areaF,setAreaF]=useState("all"); const [form,setForm]=useState(null); const [busy,setBusy]=useState(""); const [mig,setMig]=useState(null);
+  const tchs=(teachers||[]).filter(canTeach);
+  const clsName=id=>{ const d=clsDocs.find(x=>x.id===id); return d?lessonClassOptTx(d):""; };
+  const progCount=id=>(schedule||[]).filter(l=>l.lessonDefId===id).length;
+  const legacy=(schedule||[]).filter(l=>!l.lessonDefId);
+  const box={background:"var(--surface)",border:"1px solid var(--border2)",borderRadius:12,padding:12,marginBottom:10};
+  const small={fontSize:11.5,color:"var(--text2)"};
+  const chip=on=>({padding:"6px 11px",borderRadius:20,fontSize:12,fontWeight:700,cursor:"pointer",border:"1.5px solid "+(on?"#0f2f38":"var(--border2)"),background:on?"#0f2f38":"var(--surface)",color:on?"#fff":"var(--text)"});
+  const btn=(bg,fg)=>({padding:"9px 13px",borderRadius:10,border:"none",background:bg||"#0f2f38",color:fg||"#fff",fontSize:12.5,fontWeight:700,cursor:"pointer",minHeight:36});
+  const ghost=btn("var(--bg2)","var(--text)");
+  const inp={padding:"9px 11px",borderRadius:10,border:"1px solid var(--border2)",background:"var(--bg2)",color:"var(--text)",fontSize:13,fontFamily:"inherit",minHeight:38,boxSizing:"border-box",width:"100%"};
+  const shown=lessons.filter(d=>areaF==="all"||d.area===areaF).sort((a,b)=>String(a.area).localeCompare(String(b.area))||String(a.name||"").localeCompare(String(b.name||"")));
+  const newForm=()=>setForm({name:"",area:areaF!=="all"?areaF:"sinema",category:"main",classId:"",teacherNos:[],guest:""});
+  const editForm=d=>setForm({id:d.id,name:d.name||"",area:d.area||"genel",category:d.category||"main",classId:d.classId||"",teacherNos:(d.teacherNos||[]).map(String),guest:d.guestTeacher||""});
+  const clsOpts=form?lessonClassOptions(clsDocs,form.area,form.classId).filter(d=>form.category==="workshop"?isWsClass(d):!isWsClass(d)||d.id===form.classId):[];
+  const tsorted=form?tchs.slice().sort((a,b)=>((b.area===form.area)-(a.area===form.area))||String(a.name||"").localeCompare(String(b.name||""))):[];
+  async function save(){
+    if(busy) return;
+    if(!form.name.trim()){ toast("⚠ "+W2("Navê dersê binivîse","Write the lesson name")); return; }
+    if(!clsOpts.some(d=>d.id===form.classId)){ toast("⚠ "+W2("Sinifekê hilbijêre","Choose a class")); return; }
+    setBusy("save");
+    try{
+      const id=form.id||("L"+Date.now().toString(36)+Math.random().toString(36).slice(2,5)); const tf=teacherFields(form.teacherNos,tchs);
+      const def={name:form.name.trim().slice(0,80),area:form.area,category:form.category,classId:form.classId,teacherNos:tf.teacherNos,teacherNames:tf.teacherNames,guestTeacher:tf.teacherNos.length?null:(form.guest.trim().slice(0,80)||null)};
+      await F.setDoc(F.doc(F.db,"lessons",id),{...def,updatedAt:F.serverTimestamp(),...(form.id?{}:{createdAt:F.serverTimestamp()})},{merge:true});
+      const ents=(schedule||[]).filter(l=>l.lessonDefId===id);
+      for(const l of ents) await F.updateDoc(F.doc(F.db,"schedule",l.fireId||String(l.id)),{...lessonEntryFields({...def,id},tchs),updatedAt:F.serverTimestamp()});
+      toast("✅ "+W2("Ders hate tomarkirin","Lesson saved")+(ents.length?" · "+ents.length+" "+W2("tomara belav bû","schedule entries updated"):"")); setForm(null);
+    }catch(e){ toast("❌ "+((e&&(e.code||e.message))||"error")); }
+    setBusy("");
+  }
+  async function del(d){
+    if(progCount(d.id)){ toast("⚠ "+W2("Ev ders di bernameyê de ye — pêşî ji bernameyê rake","This lesson is in the schedule — remove it from the schedule first")); return; }
+    if(!window.confirm(W2("Ev ders were jêbirin?","Delete this lesson?")+"\n"+d.name)) return;
+    try{ await F.deleteDoc(F.doc(F.db,"lessons",d.id)); toast("🗑 "+W2("Hate jêbirin","Deleted")); }catch(e){ toast("❌ "+((e&&(e.code||e.message))||"error")); }
+  }
+  const plan=mig?mig.plan:null;
+  async function runMigration(){
+    if(busy||!plan||!plan.length) return;
+    if(!window.confirm(W2("Dersên heyî werin veguhestin?","Convert the existing lessons?")+"\n"+plan.length+" "+W2("ders","lessons")+" · "+plan.reduce((n,g)=>n+g.entries.length,0)+" "+W2("tomarên bernameyê","schedule entries")+"\n"+W2("Tu tişt nayê jêbirin; amadebûn û raporên berê wekî xwe dimînin.","Nothing is deleted; past attendance and reports stay as they are."))) return;
+    setBusy("mig"); let done=0;
+    try{
+      for(const g of plan){
+        const tf=teacherFields(g.teacherNos,tchs);
+        await F.setDoc(F.doc(F.db,"lessons",g.id),{name:g.name,area:g.area,category:g.category,classId:g.classId,teacherNos:tf.teacherNos,teacherNames:tf.teacherNames,guestTeacher:g.guest,migrated:true,createdAt:F.serverTimestamp(),updatedAt:F.serverTimestamp()},{merge:true});
+        for(const l of g.entries){ await F.updateDoc(F.doc(F.db,"schedule",l.fireId||String(l.id)),{lessonDefId:g.id,teacherNos:tf.teacherNos,teacherNames:tf.teacherNames}); done++; }
+      }
+      toast("✅ "+W2("Veguhestin temam bû","Conversion finished")+" · "+plan.length+" "+W2("ders","lessons")+" · "+done+" "+W2("tomar","entries")); setMig(null);
+    }catch(e){ toast("❌ "+((e&&(e.code||e.message))||"error")+" ("+done+")",8000); }
+    setBusy("");
+  }
+  async function undoMigration(){
+    const mg=lessons.filter(d=>d.migrated===true); if(!mg.length||busy) return;
+    if(!window.confirm(W2("Veguhestin were paşve girtin?","Undo the conversion?")+"\n"+mg.length+" "+W2("ders","lessons"))) return;
+    setBusy("undo");
+    try{
+      for(const d of mg){
+        for(const l of (schedule||[]).filter(x=>x.lessonDefId===d.id)) await F.updateDoc(F.doc(F.db,"schedule",l.fireId||String(l.id)),{lessonDefId:F.deleteField()});
+        await F.deleteDoc(F.doc(F.db,"lessons",d.id));
+      }
+      toast("↩ "+W2("Veguhestin hate paşve girtin","Conversion undone"));
+    }catch(e){ toast("❌ "+((e&&(e.code||e.message))||"error")); }
+    setBusy("");
+  }
+  const backup=()=>downloadJSON("ders-yedek-"+ymdLocal(new Date())+".json",{exportedAt:new Date().toISOString(),schedule:(schedule||[]),lessons});
+  return(<div data-lesson-catalog="1">
+    {(legacy.length>0||lessons.some(d=>d.migrated===true))&&<div data-lesson-migrate="1" style={{...box,borderColor:"#f0dca8",background:"#fffaf0"}}>
+      <div style={{fontWeight:800,color:"var(--text)",marginBottom:4}}>🔄 {W2("Dersên heyî veguhestin","Convert existing lessons")}</div>
+      {legacy.length>0&&<div style={small}>{legacy.length} {W2("tomarên bernameyê hîn bi dersekê ve nehatine girêdan.","schedule entries are not linked to a lesson yet.")} {W2("Tomarên bi heman nav + qad + sinif + mamoste re dibin yek ders. Tu tişt nayê jêbirin.","Entries with the same name + field + class + teachers become one lesson. Nothing is deleted.")}</div>}
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
+        <button type="button" data-mig-backup="1" onClick={backup} style={ghost}>⬇ {W2("Yedek daxe (JSON)","Download backup (JSON)")}</button>
+        {legacy.length>0&&<button type="button" data-mig-preview="1" onClick={()=>setMig({plan:planLessonMigration(schedule)})} style={ghost}>🔍 {W2("Pêşdîtin (tiştek nayê nivîsandin)","Preview (writes nothing)")}</button>}
+        {lessons.some(d=>d.migrated===true)&&<button type="button" data-mig-undo="1" disabled={!!busy} onClick={undoMigration} style={ghost}>↩ {W2("Veguhestinê paşve bigire","Undo conversion")}</button>}
+      </div>
+      {plan&&<div data-mig-plan="1" style={{marginTop:10}}>
+        <div style={{fontWeight:700,fontSize:12.5,color:"var(--text)",marginBottom:4}}>{plan.length} {W2("ders dê çêbibin","lessons will be created")} · {plan.reduce((n,g)=>n+g.entries.length,0)} {W2("tomar dê bêne girêdan","entries will be linked")}</div>
+        <div style={{maxHeight:220,overflowY:"auto",border:"1px solid var(--border2)",borderRadius:10,padding:"4px 8px",background:"var(--surface)"}}>
+          {plan.map(g=><div key={g.key} style={{padding:"5px 0",borderBottom:"1px solid var(--border2)",fontSize:12.5,color:"var(--text)"}}><b>{g.name}</b> <span style={small}>{areaName(g.area,lang)} · {lessonCatLabel(g.category)} · {g.entries.length} {W2("tomar","entries")}{g.classId?" · 🏫 "+clsName(g.classId):""}{g.teacherNos.length?" · 👩‍🏫 "+g.teacherNos.map(n=>((teachers||[]).find(x=>String(x.no)===n)||{}).name||n).join(", "):(g.guest?" · 🎟 "+g.guest:" · "+W2("mamoste nehatiye danîn","no teacher"))}</span></div>)}
+        </div>
+        <div style={{display:"flex",gap:8,marginTop:8}}><button type="button" data-mig-run="1" disabled={!!busy} onClick={runMigration} style={btn()}>{busy==="mig"?"…":"▶ "+W2("Veguhezîne","Convert")}</button><button type="button" onClick={()=>setMig(null)} style={ghost}>{W2("Betal","Cancel")}</button></div>
+      </div>}
+    </div>}
+    <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
+      <button type="button" onClick={()=>setAreaF("all")} style={chip(areaF==="all")}>{W2("Hemû","All")} ({lessons.length})</button>
+      {AREAS.map(a=>{ const n=lessons.filter(d=>d.area===a.key).length; return n>0||areaF===a.key?<button key={a.key} type="button" onClick={()=>setAreaF(a.key)} style={chip(areaF===a.key)}>{a.icon} {areaName(a.key,lang)} ({n})</button>:null; })}
+    </div>
+    {!form&&<button type="button" data-lesson-new="1" onClick={newForm} style={{...btn(),width:"100%",marginBottom:10}}>➕ {W2("Dersa nû","New lesson")}</button>}
+    {form&&<div data-lesson-form="1" style={box}>
+      <div style={{fontWeight:800,color:"var(--text)",marginBottom:8}}>{form.id?W2("Dersê biguherîne","Edit lesson"):W2("Dersa nû","New lesson")}</div>
+      <div style={{...small,fontWeight:700,margin:"6px 0 3px"}}>{W2("Navê dersê","Lesson name")}</div>
+      <input aria-label={W2("Navê dersê","Lesson name")} style={inp} value={form.name} maxLength={80} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="Temel Oyunculuk"/>
+      <div style={{...small,fontWeight:700,margin:"10px 0 3px"}}>{W2("Beş","Department")}</div>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{AREAS.map(a=><button key={a.key} type="button" data-lf-area={a.key} onClick={()=>setForm(f=>({...f,area:a.key,classId:"",teacherNos:f.teacherNos}))} style={chip(form.area===a.key)}>{a.icon} {areaName(a.key,lang)}</button>)}</div>
+      <div style={{...small,fontWeight:700,margin:"10px 0 3px"}}>{W2("Cure","Type")}</div>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{LESSON_CATS.map(([k])=><button key={k} type="button" data-lf-cat={k} onClick={()=>setForm(f=>({...f,category:k,classId:""}))} style={chip(form.category===k)}>{lessonCatLabel(k)}</button>)}</div>
+      <div style={{...small,fontWeight:700,margin:"10px 0 3px"}}>🏫 {W2("Xwendekar (sinif)","Students (class)")}</div>
+      <select aria-label={W2("Sinif","Class")} data-lf-class="1" style={inp} value={form.classId} onChange={e=>setForm(f=>({...f,classId:e.target.value}))}>
+        <option value="">— {W2("Sinifekê hilbijêre","Choose a class")}</option>
+        {clsOpts.map(d=><option key={d.id} value={d.id}>{lessonClassOptTx(d)} ({(d.studentNos||[]).length})</option>)}
+      </select>
+      <div style={{...small,fontWeight:700,margin:"10px 0 3px"}}>👩‍🏫 {W2("Mamoste","Teachers")} <span style={{fontWeight:500}}>({W2("çend caran dikarî hilbijêrî","you can pick several")})</span></div>
+      <div style={{display:"flex",gap:6,flexWrap:"wrap",maxHeight:180,overflowY:"auto"}}>
+        {tsorted.map(tc=>{ const on=form.teacherNos.includes(String(tc.no)); return <button key={tc.no} type="button" data-lf-teacher={String(tc.no)} aria-pressed={on} onClick={()=>setForm(f=>({...f,teacherNos:on?f.teacherNos.filter(x=>x!==String(tc.no)):[...f.teacherNos,String(tc.no)]}))} style={chip(on)}>{on?"✓ ":""}{tc.name}{tc.area&&tc.area!==form.area?" · "+areaName(tc.area,lang):""}</button>; })}
+        {tsorted.length===0&&<div style={small}>{W2("Hîn mamoste nehatiye tomarkirin.","No teachers registered yet.")}</div>}
+      </div>
+      {form.teacherNos.length===0&&<><div style={{...small,fontWeight:700,margin:"10px 0 3px"}}>🎟 {W2("Mamosteyê mêvan (vebijarkî)","Guest teacher (optional)")}</div>
+        <input aria-label="guest" style={inp} value={form.guest} maxLength={80} onChange={e=>setForm(f=>({...f,guest:e.target.value}))}/>
+        <div style={{...small,marginTop:3}}>{W2("Mamosteyê mêvan: amadebûnê berpirsê beşê digire.","Guest teacher: the department head takes attendance.")}</div></>}
+      <div style={{display:"flex",gap:8,marginTop:12}}><button type="button" data-lesson-save="1" disabled={!!busy} onClick={save} style={btn()}>💾 {W2("Tomar bike","Save")}</button><button type="button" onClick={()=>setForm(null)} style={ghost}>{W2("Betal","Cancel")}</button></div>
+    </div>}
+    {shown.length===0&&!form&&<div style={{...box,textAlign:"center",color:"var(--text2)",fontSize:13}}>{W2("Hîn ders nehatiye çêkirin. Pêşî ders çêke, paşê di Bernameyê de roj û saet bide.","No lessons yet. Create a lesson first, then give it days and times in the schedule.")}</div>}
+    {shown.map(d=><div key={d.id} data-lesson-card={d.id} style={box}>
+      <div style={{display:"flex",alignItems:"center",gap:8}}>
+        <div style={{flex:1,minWidth:0}}><div style={{fontWeight:800,fontSize:14,color:"var(--text)"}}>{lessonIcon(d)} {d.name} <span style={{...small,fontWeight:700}}>· {lessonCatLabel(d.category||"main")}</span></div>
+          <div style={small}>{areaName(d.area,lang)}{d.classId?" · 🏫 "+clsName(d.classId):""} · 👩‍🏫 {(d.teacherNos||[]).length?(d.teacherNames||[]).join(", "):(d.guestTeacher?"🎟 "+d.guestTeacher:W2("mamoste nehatiye danîn","no teacher"))} · 📅 {progCount(d.id)} {W2("tomar di bernameyê de","in the schedule")}</div></div>
+        <button type="button" data-lesson-edit={d.id} aria-label="edit" onClick={()=>editForm(d)} style={ghost}>✏️</button>
+        <button type="button" data-lesson-del={d.id} aria-label="delete" onClick={()=>del(d)} style={{...ghost,color:"var(--red)"}}>🗑</button>
+      </div></div>)}
+  </div>);
+}
+
 // Sınıf stüdyosu — alan sınıfları · genel sınıflar · atölyeler (ana akademi + çocuk akademisi ortak)
 //  cfg: { coll, members:[{id,no,name,area}], teachers:[{no,name,area}], areas:[{key,icon}], areaLabel(a),
 //         memberWord:[ku,en], lessonsOf(classId), lessonLine(l)→{title,sub}, deleteLesson(l),
@@ -10595,6 +10708,7 @@ function RegistrarPanel({user,lang,toast,onLogout,students,teachers,schedule,t,o
     {key:"serledan",icon:"📋",label:lang==="en"?"Applications":K("Serlêdan")},
     {key:"qad",icon:"🎭",label:lang==="en"?"Art Fields · Registration":K("Qad · Tescîl")},
     {key:"sinif",icon:"🏫",label:lang==="en"?"Classes":K("Sinif")},
+    {key:"dersler",icon:"📚",label:lang==="en"?"Lessons":K("Ders")},
     {key:"program",icon:"📅",label:lang==="en"?"Lesson schedule":K("Bernameya Dersan")},
     {key:"gorev",icon:"🧭",label:lang==="en"?"Roles":K("Peywir")},
     {key:"zarok",icon:"🎼",label:lang==="en"?"Children's Academy":K("Akademiya Zarokan")},
@@ -10867,6 +10981,11 @@ function RegistrarPanel({user,lang,toast,onLogout,students,teachers,schedule,t,o
           {section==="sinif"
             ?<AcademyClassBoard key={"cb-"+hubArea} headArea={hubArea} students={students||[]} teachers={teachers||[]} schedule={schedule||[]} lang={lang} t={t||T.ku} toast={toast} onDataChange={onDataChange}/>
             :<AdminScheduleTab key={"sc-"+hubArea} mode="head" canWrite fixedArea={hubArea} schedule={schedule||[]} teachers={teachers||[]} students={students||[]} lang={lang} t={t||T.ku} toast={toast} onDataChange={onDataChange}/>}
+        </>)}
+        {section==="dersler"&&(<>
+          <SectionHeader>📚 {lang==="en"?"Lessons":K("Ders")}</SectionHeader>
+          <div style={{fontSize:11.5,color:"var(--text2)",marginBottom:10,lineHeight:1.6}}>{lang==="en"?"Create the lessons first: name, department, class and one or more teachers. Then give each lesson days and times in the schedule.":K("Pêşî ders çêke: nav, beş, sinif û mamosteyek an çend mamoste. Paşê di Bernameyê de roj û saet bide her dersê.")}</div>
+          <LessonCatalogPanel teachers={teachers||[]} schedule={schedule||[]} lang={lang} toast={toast}/>
         </>)}
         {section==="gorev"&&<RegistrarRoles teachers={teachers||[]} lang={lang} toast={toast}/>}
         {section==="zarok"&&<ZarokAdminPanel lang={lang} toast={toast} user={user}/>}
@@ -11423,6 +11542,7 @@ function EditLessonSheet({lesson,onClose,t,lang,toast,onSave,teachers}){
   const [end,setEnd]=useState(lesson.end);
   const [loc,setLoc]=useState(lesson.loc);
   const lessonType = lesson.lessonType || "main";
+  const linked = !!lesson.lessonDefId;   // katalogdaki bir derse bağlı: ad / sınıf / öğretmenler Dersler bölümünden değişir; burada yalnız gün, saat, yer
   const [cat,setCat]=useState(()=>lessonCat(lesson));
   const [guest,setGuest]=useState(lesson.guestTeacher||"");
   const [extraDates,setExtraDates]=useState(lesson.extraDates||[]);
@@ -11437,6 +11557,8 @@ function EditLessonSheet({lesson,onClose,t,lang,toast,onSave,teachers}){
   function removeDate(d){ setExtraDates(p=>p.filter(x=>x!==d)); }
 
   function handleSave(){
+    if(linked){ if(end<=start){ toast("⚠ "+(lang==="en"?"Check the start and end time":K("Saeta destpêk û dawiyê kontrol bike"))); return; }
+      onSave({...lesson,day:lessonType==="main"?day:null,start,end,loc,extraDates:lessonType==="extra"?extraDates:null}); return; }
     if(!name.trim()){toast("⚠ "+t.lessonName);return;}
     const tcSel=(teachers||[]).find(x=>x.no===teacherNo);
     onSave({...lesson,name,day:lessonType==="main"?day:null,start,end,loc,
@@ -11447,6 +11569,9 @@ function EditLessonSheet({lesson,onClose,t,lang,toast,onSave,teachers}){
 
   return(
     <Sheet open={true} onClose={onClose} title={"✏️ "+(t.editLesson||t.lessonName)}>
+      {linked?<div data-edit-linked="1" style={{padding:"10px 12px",borderRadius:10,background:"var(--bg2)",border:"1px solid var(--border2)",fontSize:12.5,color:"var(--text)",lineHeight:1.6,marginBottom:12}}>
+        <b>{lessonIcon(lesson)} {lesson.name}</b> · {lessonCatLabel(cat)}<br/>👩‍🏫 {(lesson.teacherNames||[]).length?lesson.teacherNames.join(", "):(lesson.teacherName||(lesson.guestTeacher?"🎟 "+lesson.guestTeacher:"—"))}
+        <div style={{fontSize:11,color:"var(--text2)",marginTop:4}}>{lang==="en"?"Name, class and teachers are changed in the “Lessons” section.":K("Nav, sinif û mamoste di beşa “Ders” de têne guhertin.")}</div></div>:(<>
       {/* Ders tipi badge */}
       <div style={{display:"inline-flex",alignItems:"center",gap:6,padding:"5px 12px",borderRadius:20,fontSize:11,fontWeight:700,marginBottom:14,
         background:cat==="extra"?"rgba(234,88,12,0.10)":"rgba(15,47,56,0.10)",
@@ -11479,6 +11604,7 @@ function EditLessonSheet({lesson,onClose,t,lang,toast,onSave,teachers}){
         <input style={inputStyle} value={guest} maxLength={80} onChange={e=>setGuest(e.target.value)} placeholder="…"/>
       </FieldWrap>}
 
+      </>)}
       {lessonType==="main" ? (
         <FieldWrap label={t.day}>
           <select style={selectStyle} value={day} onChange={e=>setDay(e.target.value)}>
@@ -11641,7 +11767,7 @@ function HeadFixByDay({schedule,students,user,lang,toast}){
 }
 function AdminScheduleTab({schedule, teachers, students, fixStudents, lang, t, toast, onDataChange, fixedArea=null, termsOnly=false, mode="full", byName="", byNo="", canWrite=false}) {
   // mode="head": bölüm sorumlusu görünümü (kendi alanının programını yazar) · canWrite: Öğrenci İşleri aynı görünümle bütün alanları yazar
-  const canEdit = mode!=="view", canAbsence = mode!=="view"&&!(mode==="head"&&(fixedArea==="genel"||canWrite)), canTerms = mode!=="head";
+  const canEdit = mode==="full"||(mode==="head"&&canWrite), canAbsence = mode!=="view"&&!(mode==="head"&&(fixedArea==="genel"||canWrite)), canTerms = mode!=="head";
   const [subFor,setSubFor]=useState(null);
   const [showAdd, setShowAdd] = useState(false);
   const [editingLesson, setEditingLesson] = useState(null);
@@ -11740,7 +11866,7 @@ function AdminScheduleTab({schedule, teachers, students, fixStudents, lang, t, t
       {weekly.length===0&&extras.length===0&&(<div style={{textAlign:"center",padding:36,color:"var(--text2)"}}>
         <div style={{fontSize:36,marginBottom:10}}>{ws?"🛠":"📅"}</div>
         <div style={{fontSize:14,fontWeight:600,marginBottom:12}}>{ws?W2e("Hîn dersa atolyeyê tune.","No workshop lessons yet."):t.noMainLessons}</div>
-        <button onClick={()=>setShowAdd(true)} style={{padding:"11px 24px",background:"#0f2f38",color:"#fff",border:"none",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer"}}>➕ {ws?W2e("Dersa atolyeyê zêde bike","Add a workshop lesson"):t.addMainLesson}</button>
+        {canEdit&&<button onClick={()=>setShowAdd(true)} style={{padding:"11px 24px",background:"#0f2f38",color:"#fff",border:"none",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer"}}>➕ {ws?W2e("Dersa atolyeyê zêde bike","Add a workshop lesson"):t.addMainLesson}</button>}
       </div>)}
       {weekly.length>0&&<div data-weekly-list="1">
         <div style={{fontSize:11.5,fontWeight:800,color:"var(--text2)",margin:"4px 0 2px"}}>🔁 {W2e("Her hefte","Every week")}</div>
@@ -11986,10 +12112,10 @@ function AdminScheduleTab({schedule, teachers, students, fixStudents, lang, t, t
             <div style={{textAlign:"center",padding:40,color:"var(--text2)"}}>
               <div style={{fontSize:40,marginBottom:12}}>📅</div>
               <div style={{fontSize:14,fontWeight:600,marginBottom:8}}>{t.noMainLessons}</div>
-              <button onClick={()=>setShowAdd(true)}
+              {canEdit&&<button onClick={()=>setShowAdd(true)}
                 style={{padding:"11px 24px",background:"#0f2f38",color:"#ffffff",border:"none",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer"}}>
                 ➕ {t.addMainLesson}
-              </button>
+              </button>}
             </div>
           )}
           {DAYS.map(day=>{
@@ -12018,10 +12144,10 @@ function AdminScheduleTab({schedule, teachers, students, fixStudents, lang, t, t
               <div style={{fontSize:11,color:"var(--text2)",marginBottom:16,lineHeight:1.6}}>
                 {t.noExtraLessonsDesc}
               </div>
-              <button onClick={()=>setShowAdd(true)}
+              {canEdit&&<button onClick={()=>setShowAdd(true)}
                 style={{padding:"11px 24px",background:"#0f2f38",color:"#ffffff",border:"none",borderRadius:8,fontSize:13,fontWeight:600,cursor:"pointer"}}>
                 ➕ {t.addExtraLesson}
-              </button>
+              </button>}
             </div>
           )}
           <div data-wk-bar="1" style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center",marginBottom:10}}>
@@ -12214,6 +12340,7 @@ function AdminPanel({admin,students,teachers,schedule,t,lang,toast,onLogout,onDa
     // Özel personel kartları (basın · öğrenci işleri · bölüm sorumlusu · kapı). Site arşivi Basın panelinde.
     {key:"press",icon:"📇",label:lang==="en"?"Staff Cards":K("Kartên Taybet")},
     {key:"roles",icon:"🧭",label:lang==="en"?"Roles":K("Peywir")},
+    {key:"lessons",icon:"📚",label:lang==="en"?"Lessons":K("Ders")},
     {key:"audit",icon:"🗂",label:lang==="en"?"Change log":K("Qeyda Guhertinan")},
     {key:"messages",icon:"💬",label:lang==="en"?"Messages":K("Peyam")},
     {key:"reports",icon:"📊",label:lang==="en"?"Reports":K("Rapor")},
@@ -12286,6 +12413,7 @@ function AdminPanel({admin,students,teachers,schedule,t,lang,toast,onLogout,onDa
         {tab==="announcements"&&<AnnouncementsPanel t={t} toast={toast} lang={lang} senderName={adminData.name} senderRole="admin" senderArea={null}/>}
         {tab==="audit"&&<AuditPanel teachers={teachers} lang={lang} toast={toast}/>}
         {tab==="roles"&&<RolesPanel teachers={teachers} lang={lang} toast={toast}/>}
+        {tab==="lessons"&&<LessonCatalogPanel teachers={teachers} schedule={schedule} lang={lang} toast={toast}/>}
         {tab==="press"&&<AdminPressPanel teachers={teachers} onDataChange={onDataChange} lang={lang} toast={toast} t={t}/>}
         {tab==="messages"&&<AdminMessagesPanel students={students} teachers={teachers} lang={lang} t={t} toast={toast} adminName={adminData.name}/>}
         {tab==="reports"&&<AdminReportCenter user={adminData} students={(students||[]).filter(x=>!wsNosAdm.has(String(x.no)))} teachers={teachers} schedule={schedule} lang={lang} t={t} toast={toast} byName={adminData.name}/>}
@@ -13310,8 +13438,11 @@ function useMySubs(no){
   return list;
 }
 function lessonForTeacher(ls,teacher){
+  // Bir dersin birden çok öğretmeni olabilir (teacherNos); eski kayıtlar tek teacherNo taşır
+  const me=String(teacher.no);
+  if(Array.isArray(ls.teacherNos)&&ls.teacherNos.map(String).includes(me)) return true;
   if(!ls.teacherNo) return false;
-  return String(ls.teacherNo)===String(teacher.no);
+  return String(ls.teacherNo)===me;
 }
 // Öğretmen dersi işlemediğinde neden türleri
 const TEACHER_ABSENCE=[["absent","🚫"],["report","🏥"],["excused","📝"]];
@@ -15044,9 +15175,12 @@ function TeacherPanel({teacher,students,schedule,t,lang,toast,onLogout,onDataCha
     // QR okutamayan öğrenciyi öğretmen elle "geldi/geç" işaretlediyse o işaret korunur
     const manual = String(lessonId)===String(attLessonRef.current) ? attendance : {};
     const records  = {};
+    // QR ekranını kapatmak kimseyi "yok" yazmaz: yalnız okutanlar / öğretmenin elle işaretledikleri kaydedilir;
+    // işaretlenmeyenler "Yoklamayı kaydet" denene kadar kayıtsız kalır (kayıt hemen geçerli olduğundan erken "yok" yazılmaz)
     roster.forEach(s=>{
       const m = manual[s.id];
-      records[s.id] = checkins[s.id] ? (checkins[s.id].late ? "late" : "on") : (m==="on"||m==="late") ? m : "off";
+      if(checkins[s.id]) records[s.id] = checkins[s.id].late ? "late" : "on";
+      else if(m==="on"||m==="late"||m==="off") records[s.id] = m;
     });
     onLeaveNow.forEach(s=>{ records[s.id]="leave"; });   // izinli: devamsızlık sayılmaz
     setActiveQRSession(null);

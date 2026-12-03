@@ -101,7 +101,7 @@ async function routes(ctx) {
   await btn(tc, 'Bigire'); await tc.waitForTimeout(3500);
   const a2 = await get('attendance/LQ-' + TD);
   const r2 = JSON.stringify(a2.fields && a2.fields.records || {});
-  ok('2. kapatışta yoklama: Rojîn + Azad geldi, Dilan yok', /"101":\{"stringValue":"(on|late)"\}/.test(r2) && /"102":\{"stringValue":"(on|late)"\}/.test(r2) && /"103":\{"stringValue":"off"\}/.test(r2), r2);
+  ok('2. kapatışta yoklama: Rojîn + Azad geldi; Dilan için kayıt YOK (QR ekranını kapatmak kimseyi "yok" yazmaz)', /"101":\{"stringValue":"(on|late)"\}/.test(r2) && /"102":\{"stringValue":"(on|late)"\}/.test(r2) && !/"103"/.test(r2), r2);
   ok('Sayfa hatası yok', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(out.join('\n')); await b.close(); process.exit(out.some(l => l.startsWith('❌')) ? 1 : 0);
 })().catch(e => { console.error('E2E HATA', e); process.exit(1); });
