@@ -11906,17 +11906,51 @@ function LessonSubSheet({ls,teachers,byNo,byName,lang,toast,onClose}){
     </Sheet>);
 }
 // Sorumlu: tarih seç → o günün dersleri → her dersin yoklamasını gir / düzelt (öğretmenle birlikte; atölye dersleri dahil)
-function HeadFixByDay({schedule,students,user,lang,toast}){
+// Günün dersine izin ekle: dersin sınıfından öğrenci(ler) seçilir, o ders için o güne izin yazılır (izin = yoklamada görünmez, devamsızlık sayılmaz)
+function DayLeaveSheet({ls,date,students,user,lang,toast,onClose}){
+  const F=window.__FB; const W2=(ku,en)=>lang==="en"?en:K(ku);
+  const clsDocs=useClassDocs("classes"); const leaves=useLeaves(true);
+  const roster=nameSort(lessonRoster(ls,students||[],clsDocs));
+  const [pick,setPick]=useState({}); const [reason,setReason]=useState(""); const [busy,setBusy]=useState(false); const [q,setQ]=useState("");
+  const myNo=String((user&&user.no)||"");
+  const list=roster.filter(s=>matchQ(q,s.name,s.no));
+  async function save(){
+    const chosen=roster.filter(s=>pick[String(s.no)]); if(busy) return;
+    if(!chosen.length){ toast("⚠ "+W2("Xwendekarek hilbijêre","Choose a student")); return; }
+    if(!reason.trim()){ toast("⚠ "+W2("Sedemê binivîse","Write the reason")); return; }
+    setBusy(true);
+    try{
+      for(const st of chosen){
+        await F.addDoc(F.collection(F.db,"studentLeaves"),{studentNo:String(st.no),studentId:String(st.id!=null?st.id:st.fireId||""),studentName:st.name||"",area:ls.area||st.area||"",from:date,to:date,reason:reason.trim().slice(0,300),
+          by:(user&&user.name)||"",byNo:myNo,kid:false,lessonIds:[ls.id],lessonNames:[(ls.name+(ls.start?" "+ls.start:"")).slice(0,80)],createdAt:F.serverTimestamp()});
+      }
+      toast("✅ "+W2("Destûr hate tomarkirin","Leave saved")+" · "+chosen.length); onClose(true);
+    }catch(e){ toast("❌ "+((e&&(e.code||e.message))||"error")); }
+    setBusy(false);
+  }
+  return(<Sheet open={true} onClose={()=>onClose(false)} title={"🏷 "+W2("Destûr li dersê zêde bike","Add leave for this lesson")}>
+    <div data-day-leave={String(ls.id)} style={{fontSize:12.5,color:"var(--text2)",marginBottom:8}}>{ls.name} · {fmtDateTx(date)} {ls.start?"· "+ls.start:""}</div>
+    <SearchBox value={q} onChange={setQ} lang={lang} id="dl-search"/>
+    <div style={{maxHeight:240,overflowY:"auto",border:"1px solid var(--border2)",borderRadius:10,padding:"4px 8px",margin:"8px 0"}}>
+      {list.map(st=>{ const has=leaveOf(leaves,st.no,date,false,ls.id); return(<label key={st.no} data-dl-stu={String(st.no)} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 2px",fontSize:13,color:"var(--text)",cursor:has?"default":"pointer",opacity:has?.55:1}}>
+        <input type="checkbox" disabled={!!has} checked={!!pick[String(st.no)]} onChange={e=>{ const v=e.target.checked; setPick(x=>({...x,[String(st.no)]:v})); }}/>{st.name} <span style={{fontSize:11.5,color:"var(--text2)"}}>#{st.no}{has?" · 🏷 "+W2("jixwe bi destûr e","already on leave"):""}</span></label>); })}
+      {roster.length===0&&<div style={{padding:8,fontSize:12.5,color:"var(--text2)"}}>{W2("Di sinifa vê dersê de xwendekar tune.","No students in this lesson's class.")}</div>}
+    </div>
+    <FieldWrap label={W2("Sedem","Reason")}><input style={inputStyle} data-dl-reason="1" value={reason} maxLength={300} onChange={e=>setReason(e.target.value)}/></FieldWrap>
+    <PrimaryBtn onClick={save} disabled={busy} icon="💾">{W2("Tomar bike","Save")}</PrimaryBtn>
+  </Sheet>);
+}
+function HeadFixByDay({schedule,students,user,lang,toast,teachers=null,byNo="",byName=""}){
   const W2=(ku,en)=>lang==="en"?en:K(ku);
   const F=window.__FB; const terms=useTerms();
   const today=ymdLocal(new Date());
-  const [date,setDate]=useState(today); const [att,setAtt]=useState({}); const [fix,setFix]=useState(null);
+  const [date,setDate]=useState(today); const [att,setAtt]=useState({}); const [fix,setFix]=useState(null); const [leaveFor,setLeaveFor]=useState(null); const [subFor,setSubFor]=useState(null);
   useEffect(()=>{ if(!F||!F.isConfigured()||!date) return; let u=()=>{};
     try{ u=F.onSnapshot(F.query(F.collection(F.db,"attendance"),F.where("date","==",date)),sn=>{ const m={}; sn.docs.forEach(d=>{ const v=d.data(); if(v.lessonId!=null&&v.records) m[String(v.lessonId)]=v; }); setAtt(m); },()=>{}); }catch(_){}
     return ()=>{ try{u();}catch(_){} }; },[date]);
   const lessons=(schedule||[]).filter(l=>lessonDates(l,terms,date,date).length).sort((a,b)=>String(a.start||"").localeCompare(String(b.start||"")));
   return(<details data-fixday="1" style={{marginBottom:14,background:"var(--surface)",border:"1px solid var(--border2)",borderRadius:12,padding:"10px 12px"}}>
-    <summary style={{cursor:"pointer",fontWeight:800,fontSize:13.5,color:"var(--text)"}}>✍ {W2("Amadebûnê rojekê rast bike / bigire","Enter / correct attendance for a day")}</summary>
+    <summary style={{cursor:"pointer",fontWeight:800,fontSize:13.5,color:"var(--text)"}}>🗓 {W2("Rojekê hilbijêre û dersên wê rojê biguherîne","Pick a day and edit that day's lessons")}</summary>
     <div style={{marginTop:10}}>
       <div style={{fontSize:12,color:"var(--text2)",marginBottom:8}}>{W2("Rojekê hilbijêre; dersên wê rojê li jêr xuya dibin. Amadebûn bi mamosteyê re tê rastkirin.","Pick a day; that day's lessons appear below. You can correct attendance alongside the teacher.")}</div>
       <DateInput style={{...selectStyle,width:"100%"}} value={date} onChange={e=>setDate(e.target.value)}/>
@@ -11927,9 +11961,14 @@ function HeadFixByDay({schedule,students,user,lang,toast}){
           <div style={{flex:1,minWidth:0}}><div style={{fontWeight:700,fontSize:13.5,color:"var(--text)"}}>{l.name}</div>
             <div style={{fontSize:12,color:"var(--text2)"}}>{l.start}{l.end?"–"+l.end:""}{(l.teacherName||l.guestTeacher)?" · 👩‍🏫 "+(l.teacherName||l.guestTeacher):""}</div>
             <div style={{fontSize:12,fontWeight:700,color:st.c,marginTop:2}}>{st.t}</div></div>
-          <button type="button" data-fixday-open={l.id} onClick={()=>setFix(l)} style={{padding:"8px 12px",borderRadius:9,border:"1px solid var(--border2)",background:"var(--bg2)",color:"var(--text)",fontWeight:700,fontSize:12.5,cursor:"pointer"}}>✍ {d?W2("Rast bike","Correct"):W2("Bigire","Enter")}</button></div>); })}
+          <div style={{display:"flex",gap:6,flexWrap:"wrap",justifyContent:"flex-end",maxWidth:210}}>
+            <button type="button" data-fixday-open={l.id} onClick={()=>setFix(l)} style={{padding:"8px 12px",borderRadius:9,border:"1px solid var(--border2)",background:"var(--bg2)",color:"var(--text)",fontWeight:700,fontSize:12.5,cursor:"pointer"}}>✍ {d?W2("Rast bike","Correct"):W2("Bigire","Enter")}</button>
+            <button type="button" data-fixday-leave={l.id} onClick={()=>setLeaveFor(l)} style={{padding:"8px 12px",borderRadius:9,border:"1px solid var(--border2)",background:"var(--bg2)",color:"var(--text)",fontWeight:700,fontSize:12.5,cursor:"pointer"}}>🏷 {W2("Destûr","Leave")}</button>
+            {teachers&&<button type="button" data-fixday-sub={l.id} onClick={()=>setSubFor(l)} style={{padding:"8px 12px",borderRadius:9,border:"1px solid var(--border2)",background:"var(--bg2)",color:"var(--text)",fontWeight:700,fontSize:12.5,cursor:"pointer"}}>🔁 {W2("Mamoste biguherîne","Change teacher")}</button>}</div></div>); })}
     </div>
     {fix&&<AttendanceFixModal ls={fix} date={date} students={students||[]} user={user} lang={lang} toast={toast} onClose={()=>setFix(null)}/>}
+    {leaveFor&&<DayLeaveSheet ls={leaveFor} date={date} students={students||[]} user={user} lang={lang} toast={toast} onClose={()=>setLeaveFor(null)}/>}
+    {subFor&&teachers&&<LessonSubSheet ls={subFor} teachers={teachers} byNo={byNo} byName={byName} lang={lang} toast={toast} onClose={()=>setSubFor(null)}/>}
   </details>);
 }
 function AdminScheduleTab({schedule, teachers, students, fixStudents, lang, t, toast, onDataChange, fixedArea=null, termsOnly=false, mode="full", byName="", byNo="", canWrite=false}) {
@@ -12029,7 +12068,7 @@ function AdminScheduleTab({schedule, teachers, students, fixStudents, lang, t, t
         {tbtn("main","📅",lang==="en"?"Main lessons":K("Dersên Sereke"),nMain,"var(--accent)")}
         {tbtn("ws","🛠",lang==="en"?"Workshop":K("Atolye"),nWs,"#b45309")}
       </div>
-      {canAbsence&&<HeadFixByDay schedule={schedule} students={fixStudents||students} user={{name:byName,no:byNo}} lang={lang} toast={toast}/>}
+      {canAbsence&&<HeadFixByDay schedule={schedule} students={fixStudents||students} user={{name:byName,no:byNo}} teachers={teachers} byNo={byNo} byName={byName} lang={lang} toast={toast}/>}
       {weekly.length===0&&extras.length===0&&(<div style={{textAlign:"center",padding:36,color:"var(--text2)"}}>
         <div style={{fontSize:36,marginBottom:10}}>{ws?"🛠":"📅"}</div>
         <div style={{fontSize:14,fontWeight:600,marginBottom:12}}>{ws?W2e("Hîn dersa atolyeyê tune.","No workshop lessons yet."):t.noMainLessons}</div>
