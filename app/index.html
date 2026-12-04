@@ -14502,8 +14502,15 @@ function GeneralAnalysis({students,teachers,schedule,allSchedule,allTeachers,doc
   function pdfList(){
     const ttl=W2("Analîza Giştî","General Analysis")+" · "+whoLbl[who];
     const body=rows.map(r=>`<tr><td><b>${H(r.name)}</b><div style="font-size:10px;color:#667085">${H(r.sub||"")}</div></td><td class="${r.att!=null&&r.att<70?"r":""}">${r.att==null?"—":r.att+"%"}</td><td>${tr(r.tA)}</td><td>${r.a?r.a.off:0}</td><td>${r.a?r.a.late:0}</td><td>${r.a?r.a.leave:0}</td>${noEvals?"":`<td class="${r.ev!=null&&r.ev<5?"r":""}">${r.ev==null?"—":r.ev.toFixed(1)}</td><td>${tr(r.tE)}</td>`}</tr>`).join("");
-    openPrintHTML(docHead(ttl)+`<div class="c"><p style="font-size:12px;color:#555">${H(W2("Amadebûn","Attendance"))}: ${sumAtt==null?"—":sumAtt+"%"}${noEvals?"":" · "+H(W2("Nirxandin","Evaluation"))+": "+(sumEv==null?"—":sumEv.toFixed(1))+"/10"} · ${H(W2("Di xeterê de","At risk"))}: ${risk} · ${H(W2("Berhevdan bi heyama berê re","Compared with the previous period"))}: 📈 ➖ 📉</p>
-<table><thead><tr><th>${H(whoLbl[who])}</th><th>${H(W2("Amadebûn","Attendance"))}</th><th></th><th>${H(W2("Nehat","Absent"))}</th><th>${H(W2("Dereng","Late"))}</th><th>${H(W2("Destûr","Leave"))}</th>${noEvals?"":`<th>${H(W2("Nirxandin","Evaluation"))}</th><th></th>`}</tr></thead><tbody>${body}</tbody></table></div>
+    const T=rows.reduce((m,r)=>{ const x=r.a||{on:0,late:0,off:0,leave:0}; m.on+=x.on; m.late+=x.late; m.off+=x.off; m.leave+=x.leave; return m; },{on:0,late:0,off:0,leave:0});
+    const bx=(l,v)=>`<div style="flex:1;min-width:90px;border:1px solid #d0d5dd;border-radius:8px;padding:8px;text-align:center;font-size:11px">${H(l)}<b style="display:block;font-size:19px">${v}</b></div>`;
+    const sumBoxes=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">${bx(whoLbl[who],rows.length)}${bx(W2("Ders (tomar)","Records"),T.on+T.late+T.off+T.leave)}${bx(W2("Hat ✓","Came ✓"),T.on+T.late)}${bx(W2("Destûrî 🏷","Leave 🏷"),T.leave)}${bx(W2("Nehat ✗","Absent ✗"),T.off)}${bx(W2("Amadebûn","Attendance"),sumAtt==null?"—":sumAtt+"%")}${noEvals?"":bx(W2("Nirxa navîn","Evaluation avg"),sumEv==null?"—":sumEv.toFixed(1))}</div>`;
+    const details=who==="student"?`<div style="font-size:14px;font-weight:800;margin:22px 0 4px">${H(W2("Hûrgilî","Details"))}</div>`+rows.map(r=>{ const d=detailOf(r);
+      return `<div style="margin-top:14px;page-break-inside:avoid"><div style="font-size:13px;font-weight:800;background:#e6f4ef;padding:6px 8px;border-radius:6px">${H(r.name)} · ${H(r.sub||"")} · ${H(W2("Amadebûn","Attendance"))} ${r.att==null?"—":r.att+"%"}${noEvals?"":" · "+H(W2("Nirxandin","Evaluation"))+" "+(r.ev==null?"—":r.ev.toFixed(1)+"/10")}</div>`
+        +(d.lines.length?`<table><thead><tr><th>${H(W2("Ders","Lesson"))}</th><th>%</th><th>${H(W2("Nehat","Absent"))}</th><th>${H(W2("Dereng","Late"))}</th><th>${H(W2("Destûr","Leave"))}</th></tr></thead><tbody>${d.lines.map(x=>`<tr><td>${H(x.name)}</td><td>${x.pct==null?"—":x.pct+"%"}</td><td>${x.off}</td><td>${x.late}</td><td>${x.leave}</td></tr>`).join("")}</tbody></table>`:"")
+        +(d.evs&&d.evs.length?d.evs.map(e=>`<div style="margin-top:6px;font-size:11.5px"><b>${H(e.title)}</b> · ${e.score10.toFixed(1)}/10 · ${H(fmtDateTx(e.date))}${e.rater?" · "+H(e.rater):""}${e.items.map(it=>`<div>• ${H(it.label)}${it.sc!=null?": <b>"+it.sc+"/10</b>":""}${it.note?` <i>“${H(it.note)}”</i>`:""}</div>`).join("")}</div>`).join(""):"")+`</div>`; }).join(""):"";
+    openPrintHTML(docHead(ttl)+`<div class="c">${sumBoxes}<p style="font-size:12px;color:#555">${H(W2("Amadebûn","Attendance"))}: ${sumAtt==null?"—":sumAtt+"%"}${noEvals?"":" · "+H(W2("Nirxandin","Evaluation"))+": "+(sumEv==null?"—":sumEv.toFixed(1))+"/10"} · ${H(W2("Di xeterê de","At risk"))}: ${risk} · ${H(W2("Berhevdan bi heyama berê re","Compared with the previous period"))}: 📈 ➖ 📉</p>
+<table><thead><tr><th>${H(whoLbl[who])}</th><th>${H(W2("Amadebûn","Attendance"))}</th><th></th><th>${H(W2("Nehat","Absent"))}</th><th>${H(W2("Dereng","Late"))}</th><th>${H(W2("Destûr","Leave"))}</th>${noEvals?"":`<th>${H(W2("Nirxandin","Evaluation"))}</th><th></th>`}</tr></thead><tbody>${body}</tbody></table>${details}</div>
 <div class="np"><button onclick="window.print()" style="padding:10px 18px;background:#0f2f38;color:#fff;border:none;border-radius:8px;font-weight:700">📄 PDF / ${H(W2("Çap bike","Print"))}</button></div></body></html>`);
     logReportArchive({type:"analiz",label:ttl+" · "+periodLabel,by:byName||""});
   }
@@ -14735,6 +14742,33 @@ function EvalCombinedReport({who,students,teachers,allTeachers,lang,toast,headAr
     downloadCSV((KID?"zarok-":"")+(isS?"nirxandina-xwendekaran-":"nirxandina-mamosteyan-")+from+"_"+to+".csv",out);
     logReportArchive({type:"csv",label:"CSV · "+title,by:byName||""}); toast("⬇ CSV");
   }
+  const HE=x=>String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const f1=v=>v==null?"—":Number(v).toFixed(1);
+  const evBlock=r=>{
+    const perQ=r.byQ.filter(q=>q.avg!=null);
+    const ents=r.list.map(e=>`<h4 style="margin:12px 0 4px;font-size:12.5px">${HE(e.title)} · ${f1(e.score10)}/10 · ${HE(evalShortDate(e.date))}${isS&&e.teacherName?" · "+HE(e.teacherName):""}</h4><table><thead><tr><th style="width:30px">#</th><th>${HE(W2("Pirs","Question"))}</th><th style="width:60px">${HE(W2("Xal","Score"))}</th></tr></thead><tbody>${e.items.map((it,i)=>`<tr><td>${i+1}</td><td>${HE(it.label)}${it.note?`<div style="font-size:10.5px;color:#555;font-style:italic">“${HE(it.note)}”</div>`:""}</td><td><b>${it.sc==null?"":it.sc}</b></td></tr>`).join("")}</tbody></table>${e.note?`<div style="font-size:11px;color:#555;font-style:italic;margin-top:3px">“${HE(e.note)}”</div>`:""}`).join("");
+    return `<div class="blk"><h3 style="margin:18px 0 4px">${HE(r.name)} · ${HE(W2("Navîn","Average"))} <span style="color:#0a6">${f1(r.avg)}</span> / 10 · ${r.n} ${HE(W2("nirxandin","evaluations"))}</h3>`
+      +(perQ.length?`<table><thead><tr><th>${HE(W2("Navîn li gorî pirsê","Average per question"))}</th><th style="width:60px">${HE(W2("Navîn","Avg"))}</th><th style="width:120px"></th></tr></thead><tbody>${perQ.map(q=>`<tr><td>${HE(q.label)}</td><td><b>${f1(q.avg)}</b></td><td><div class="bar"><i style="width:${Math.round(q.avg*10)}%"></i></div></td></tr>`).join("")}</tbody></table>`:"")+ents+`</div>`; };
+  const evStyle="body{font-family:system-ui,sans-serif;padding:22px;color:#102A31}h2{margin:0 0 4px}.sub{color:#555;font-size:13px;margin-bottom:12px}table{border-collapse:collapse;width:100%;font-size:12px;margin-top:6px}th,td{border:1px solid #d0d5dd;padding:5px 7px;text-align:left}th{background:#f2f4f7}.sum{display:flex;gap:10px;margin:10px 0}.box{flex:1;border:1px solid #d0d5dd;border-radius:8px;padding:8px;text-align:center;font-size:12px}.box b{display:block;font-size:20px}.bar{background:#eee;height:10px;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:#1D9E75}.np{margin:16px 0}@media print{.np{display:none}}";
+  const evPrint=(ttl,sub,inner)=>openPrintHTML("<!doctype html><html><head><meta charset='utf-8'><title>"+HE(ttl)+"</title><style>"+evStyle+"</style></head><body><h2>"+HE(BRAND())+" · "+HE(ttl)+"</h2><div class='sub'>"+sub+"</div>"+inner+"<div class='np'><button onclick='window.print()' style='padding:10px 18px;background:#0f2f38;color:#fff;border:none;border-radius:8px;font-weight:700'>📄 PDF / "+HE(W2("Çap bike","Print"))+"</button></div></body></html>");
+  const rangeTx=from+" → "+to+(clsObj?" · "+HE(classLabel(clsObj,lang)):"")+(teachF!=="all"?" · "+HE(tName(teachF)):"");
+  const box=(l,v)=>`<div class="box">${HE(l)}<b>${v}</b></div>`;
+  function pdfAll(){
+    const hi=rows.reduce((m,r)=>r.avg!=null&&(m==null||r.avg>m)?r.avg:m,null), lo=rows.reduce((m,r)=>r.avg!=null&&(m==null||r.avg<m)?r.avg:m,null);
+    const sorted=rows.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+    const ttl=W2("Raporê nirxandinê","Evaluation report")+" · "+title;
+    evPrint(ttl,rangeTx,
+      `<h3>${HE(W2("Giştî","Overall"))}</h3><div class="sum">${box(isS?W2("Xwendekar","Students"):W2("Mamoste","Teachers"),rows.length)}${box(W2("Nirxandin","Evaluations"),shown.length)}${box(W2("Nirxa navîn","Average"),f1(allAvg))}${box(W2("Bilindtirîn","Highest"),f1(hi))}${box(W2("Nizmtirîn","Lowest"),f1(lo))}</div>`
+      +`<h3>${HE(W2("Lîste","List"))}</h3><table><thead><tr><th>${HE(isS?W2("Xwendekar","Student"):W2("Mamoste","Teacher"))}</th><th>No</th><th>${HE(W2("Nirxandin","Evaluations"))}</th><th>${HE(W2("Navîn","Average"))}</th></tr></thead><tbody>${sorted.map(r=>`<tr><td>${HE(r.name)}</td><td>${isS?HE(r.no):""}</td><td>${r.n}</td><td><b>${f1(r.avg)}</b></td></tr>`).join("")}</tbody></table>`
+      +`<h3 style="margin-top:22px">${HE(W2("Hûrgilî","Details"))}</h3>`+sorted.map(evBlock).join(""));
+    logReportArchive({type:"pdf",label:"PDF · "+title,by:byName||""}); }
+  function pdfOne(r){
+    const ttl=W2("Raporê nirxandinê","Evaluation report")+" · "+r.name;
+    evPrint(ttl,(isS?HE(W2("Xwendekar","Student"))+": <b>"+HE(r.name)+"</b> · No "+HE(r.no)+" · ":"<b>"+HE(r.name)+"</b> · ")+rangeTx,
+      `<div class="sum">${box(W2("Nirxa navîn","Average"),`<span style="font-size:28px">${f1(r.avg)} / 10</span>`)}${box(W2("Nirxandin","Evaluations"),r.n)}</div>`
+      +`<h3>${HE(W2("Navîn li gorî ders / form","Average per lesson / form"))}</h3><table><thead><tr><th>${HE(W2("Form","Form"))}</th>${isS?`<th>${HE(W2("Mamoste","Teacher"))}</th>`:""}<th>${HE(W2("Navîn","Average"))}</th></tr></thead><tbody>${r.list.map(e=>`<tr><td>${HE(e.title)} · ${HE(evalShortDate(e.date))}</td>${isS?`<td>${HE(e.teacherName)}</td>`:""}<td><b>${f1(e.score10)}</b></td></tr>`).join("")}</tbody></table>`
+      +evBlock(r));
+    logReportArchive({type:"pdf",label:"PDF · "+ttl,by:byName||""}); }
   const sel={...selectStyle};
   return(<div data-eval-combined={who}>
     <div style={{fontSize:12,color:"var(--text2)",marginBottom:10,lineHeight:1.6}}>{title}. {W2("Pîvan 1–10 (formên berpirsê beşê).","Scale 1–10 (department head forms).")} {!isS&&"🔒 "+(KID?W2("Navê dêûbavan nayê nîşandan.","Parent names are not shown."):W2("Navê xwendekaran nayê nîşandan.","Student names are not shown."))}</div>
@@ -14770,6 +14804,7 @@ function EvalCombinedReport({who,students,teachers,allTeachers,lang,toast,headAr
       {openK===r.no&&<div data-eval-detail={r.no} style={{padding:"0 12px 12px"}}>
         <div style={{fontSize:12,fontWeight:800,color:"var(--text)",margin:"2px 0 4px"}}>{W2("Her nirxandin û bersiv","Every evaluation & its answers")}</div>
         <EvalAnswerList lang={lang} showRater={isS} entries={r.list.map(e=>({date:e.date,title:e.title,score10:e.score10,rater:isS?e.teacherName:"",items:e.items}))}/>
+        <button data-eval-pdf-one={r.no} onClick={()=>pdfOne(r)} style={{marginTop:8,width:"100%",padding:10,borderRadius:10,border:"1px solid var(--border2)",background:"var(--bg2)",color:"var(--text)",fontWeight:700,fontSize:13,cursor:"pointer"}}>📄 PDF · {r.name}</button>
         <div style={{fontSize:12,fontWeight:800,color:"var(--text)",margin:"8px 0 2px"}}>{W2("Navgîna her pirsê","Average per question")}</div>
         {r.byQ.map(q=>(<div key={q.label} style={{padding:"6px 0",borderTop:"1px solid var(--border2)"}}>
           <div style={{display:"flex",justifyContent:"space-between",gap:8,fontSize:12.5,color:"var(--text)"}}><span style={{fontWeight:700}}>{q.label}</span><b style={{color:col(q.avg)}}>{q.avg==null?"":q.avg.toFixed(1)}</b></div>
@@ -14778,7 +14813,10 @@ function EvalCombinedReport({who,students,teachers,allTeachers,lang,toast,headAr
         {r.list.filter(e=>e.note).map(e=><div key={e.k} style={{fontSize:12,color:"var(--text2)",fontStyle:"italic",marginTop:4}}>{evalShortDate(e.date)}{isS&&e.teacherName?" · 👩‍🏫 "+e.teacherName:""} · “{e.note}”</div>)}
       </div>}
     </div>))}
-    <button onClick={csv} disabled={!rows.length} style={{marginTop:8,width:"100%",padding:12,background:"var(--bg2)",color:"var(--text)",border:"1px solid var(--border2)",borderRadius:10,fontSize:13,fontWeight:700,cursor:"pointer"}}>⬇ CSV</button>
+    <div style={{display:"flex",gap:8,marginTop:8}}>
+      <button data-eval-pdf="1" onClick={pdfAll} disabled={!rows.length} style={{flex:1,padding:12,background:"#0f2f38",color:"#fff",border:"none",borderRadius:10,fontSize:13,fontWeight:700,cursor:"pointer"}}>📄 PDF</button>
+      <button onClick={csv} disabled={!rows.length} style={{flex:1,padding:12,background:"var(--bg2)",color:"var(--text)",border:"1px solid var(--border2)",borderRadius:10,fontSize:13,fontWeight:700,cursor:"pointer"}}>⬇ CSV</button>
+    </div>
   </div>);
 }
 const evalShortDate=d=>{ const p=String(d||"").split("-").map(Number); if(p.length<3||!p[0]) return String(d||""); const M=calMonths(); return p[2]+" "+String(M[p[1]-1]||"").slice(0,3)+" "+p[0]; };
