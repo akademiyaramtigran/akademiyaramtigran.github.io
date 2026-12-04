@@ -47,8 +47,8 @@ async function routes(ctx) {
   };
   const goA = (pg, k) => pg.evaluate(k => document.querySelector('.pano-tile[data-key="' + k + '"],.sm-it[data-key="' + k + '"]').click(), k);
   const hp = await login('96202611', 'Head1234', 'Mamoste');
-  await goA(hp, 'schedule'); await hp.waitForTimeout(2000);
-  ok('Sorumlu programda "gün düzenle" bölümü açık gelir; bugünün dersi listelenir', (await hp.evaluate(() => (document.querySelector('[data-fixday]') || {}).open === true)) && (await hp.locator('[data-fixday-lesson="LA"]').count()) === 1);
+  await goA(hp, 'dayfix'); await hp.waitForTimeout(2000);
+  ok('Sorumlu menüsünde "Amadebûnê rast bike" sekmesi: gün düzenleme açık gelir; bugünün dersi listelenir', (await hp.evaluate(() => (document.querySelector('[data-fixday]') || {}).open === true)) && (await hp.locator('[data-fixday-lesson="LA"]').count()) === 1);
   ok('Her ders için: yoklama düzelt / izin ekle / öğretmen değiştir düğmeleri', (await hp.locator('[data-fixday-open="LA"]').count()) === 1 && (await hp.locator('[data-fixday-leave="LA"]').count()) === 1 && (await hp.locator('[data-fixday-sub="LA"]').count()) === 1);
   await hp.click('[data-fixday-open="LA"]'); await hp.waitForTimeout(1200);
   ok('Yoklamayı düzelt: düzeltme penceresi açılır (öğrenci listesi + "ders yapılmadı")', (await hp.locator('[data-att-fix]').count()) === 1);

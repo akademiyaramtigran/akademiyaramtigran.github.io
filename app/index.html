@@ -4039,8 +4039,8 @@ const ICO={trash:"M4 7h16M9 7V4.5h6V7m-8.5 0 1 12.5h9l1-12.5M10 11v5.5M14 11v5.5
 const NAV_ICO={home:"today",attendance:"att",scanner:"qr",checkin:"qr",myclass:"cls",sinif:"cls",students:"users",schedule:"cal",
   qad:"music",serledan:"inbox",announce:"ann",announcements:"ann",messages:"msg",feedback:"note",alerts:"bell",
   press:"news",nuce:"news",arsiv:"archive",reports:"report",rapor:"report",surveys:"poll",anket:"poll",evaluation:"star",seval:"star",teval:"star",gatt:"att",
-  profile:"user",zarok:"kid",leaves:"leave",evalforms:"star",dersler:"book",lessons:"book",program:"cal",leavereq:"leave"};
-const NAV_GRP={zarok:"zarok",home:"ders",attendance:"ders",scanner:"ders",checkin:"ders",myclass:"ders",sinif:"ders",students:"ders",schedule:"ders",gatt:"ders",dersler:"ders",lessons:"ders",program:"ders",leavereq:"ders",
+  profile:"user",zarok:"kid",leaves:"leave",evalforms:"star",dersler:"book",lessons:"book",program:"cal",leavereq:"leave",dayfix:"att"};
+const NAV_GRP={zarok:"zarok",home:"ders",attendance:"ders",scanner:"ders",checkin:"ders",myclass:"ders",sinif:"ders",students:"ders",schedule:"ders",gatt:"ders",dersler:"ders",lessons:"ders",program:"ders",leavereq:"ders",dayfix:"ders",
   qad:"kayit",serledan:"kayit",announce:"iletisim",announcements:"iletisim",messages:"iletisim",feedback:"iletisim",alerts:"iletisim",
   press:"yayin",nuce:"yayin",arsiv:"yayin",reports:"rapor",rapor:"rapor",surveys:"nirx",anket:"nirx",evaluation:"nirx",seval:"nirx",teval:"nirx",evalforms:"nirx",profile:"hesap",leaves:"ders"};
 const NAV_GRP_ORDER=["kayit","ders","iletisim","yayin","nirx","rapor","zarok","","hesap"];
@@ -7908,6 +7908,7 @@ function AatHeadPanel({user,students,teachers,schedule,t,lang,toast,onLogout,onS
     {key:"messages",label:lang==="en"?"Messages":K("Peyam"),badge:unread},
     {key:"alerts",label:lang==="en"?"Alerts":K("Hişyarî"),badge:alertData.open},
     {key:"schedule",label:lang==="en"?"Lesson schedule":K("Bernameya Dersan")},
+    {key:"dayfix",label:lang==="en"?"Fix attendance by day":K("Amadebûnê rast bike")},
     {key:"gatt",label:lang==="en"?"Guest-lesson attendance":K("Amadebûna dersên mêvan")},
     {key:"leaves",label:lang==="en"?"Student leave":K("Destûra Xwendekaran"),badge:lrHeadInbox.pending.length},
     {key:"evalforms",label:lang==="en"?"Evaluation forms":K("Formên nirxandinê")},
@@ -7935,6 +7936,9 @@ function AatHeadPanel({user,students,teachers,schedule,t,lang,toast,onLogout,onS
             {[[false,W2h("Akademî","Academy"),"🎓"],[true,W2h("Atolye","Workshop"),"🛠"]].map(([k,l,ic])=><button key={String(k)} type="button" data-lv-scope={k?"ws":"aat"} className={"c-chip"+(lvWs===k?" on":"")} onClick={()=>setLvWs(k)}>{ic} {l}</button>)}</div>}
           <LeavesPanel key={lvWs?"ws":"aat"} user={user} students={(lvWs?wsStudents:aStudents).filter(s=>!s.isAdmin)} schedule={lvWs?wsSchedule:aSchedule} area={area} all={false} stuScope={GEN?aStudents:(lvWs?wsStudents:aStudents)} lang={lang} toast={toast}/></>}
         {tab==="classes"&&<AcademyClassBoard headArea={area} students={students||[]} teachers={teachers||[]} schedule={schedule||[]} lang={lang} t={t} toast={toast} onDataChange={onDataChange}/>}
+        {tab==="dayfix"&&<>
+          <div style={{fontSize:12.5,color:"var(--text2)",marginBottom:10,lineHeight:1.6}}>{lang==="en"?"Pick a date: every lesson of your department that day is listed. Open a lesson to correct or enter its attendance, add leave, mark it not held or change the teacher.":K("Rojekê hilbijêre: dersên beşa te yên wê rojê li jêr xuya dibin. Dersekê veke da amadebûnê rast bikî an bigirî, destûr zêde bikî, wekî “nehat kirin” nîşan bikî an mamosteyê biguherînî.")}</div>
+          <HeadFixByDay defaultOpen schedule={[...aSchedule,...wsSchedule]} students={[...aStudents,...wsStudents]} user={{name:user.name,no:String(user.no||"")}} teachers={teachers||[]} byNo={String(user.no||"")} byName={user.name} lang={lang} toast={toast}/></>}
         {tab==="schedule"&&<AdminScheduleTab mode="head" byName={user.name} byNo={String(user.no||"")} fixedArea={area} schedule={[...aSchedule,...wsSchedule]} teachers={teachers||[]} students={aStudents} fixStudents={[...aStudents,...wsStudents]} lang={lang} t={t} toast={toast} onDataChange={onDataChange}/>}
         {tab==="reports"&&<AdminReportCenter students={aStudents} wsStudents={GEN?undefined:wsStudents} wsSchedule={wsSchedule} allStudents={(students||[]).filter(x=>!x.isAdmin&&!wsNos.has(String(x.no)))} teachers={aTeachers} schedule={aSchedule} allSchedule={schedule||[]} allTeachers={teachers||[]} lang={lang} t={t} toast={toast} byName={user.name} user={user} headArea={area} headNo={myNo} headScope={hScope}/>}
         {tab==="profile"&&<StaffProfileView user={user} roleLabel={roleLabel} icon="🎓" lang={lang} t={t} toast={toast} onLogout={onLogout} onDataChange={onDataChange}/>}
@@ -9364,7 +9368,10 @@ function LeavesPanel({user,students,schedule,area,all=false,kid=false,stuScope=n
   const scopeNos=stuScope?new Set(stuScope.map(x=>String(x.no))):null;
   // Öğretmen: yalnız KENDİ derslerinde izinli olan öğrenciler (kim yazmış olursa olsun); başka derslerin izni görünmez
   const myLessonIds=new Set((schedule||[]).map(x=>String(x.id)));
-  const teacherSees=l=>scopeNos&&scopeNos.has(String(l.studentNo))&&((l.lessonIds||[]).length?l.lessonIds.some(id=>myLessonIds.has(String(id))):true);
+  // ... ve yalnız izin tarihlerinden BİRİNDE o dersin gerçekten yapıldığı günler (ör. dersi Perşembe ise yalnız Perşembeyi kapsayan izinler)
+  const teacherSees=l=>{ if(!scopeNos||!scopeNos.has(String(l.studentNo))) return false;
+    const ids=(l.lessonIds||[]).map(String);
+    return (schedule||[]).some(ls=>(ids.length===0||ids.includes(String(ls.id)))&&lessonDates(ls,terms,l.from,l.to).length>0&&lessonRoster(ls,students,clsDocs).some(x=>String(x.no)===String(l.studentNo))); };
   const mine=leaves.filter(l=>!!l.kid===!!kid&&(teacherMode?teacherSees(l):(all||(scopeNos?scopeNos.has(String(l.studentNo)):l.area===area)))).sort((a,b)=>String(b.from).localeCompare(String(a.from)));
   const studs=nameSort((students||[]).filter(s=>s&&s.no));
   const stu=studs.find(x=>String(x.no)===String(f.no))||null;
@@ -11943,7 +11950,7 @@ function DayLeaveSheet({ls,date,students,user,lang,toast,onClose}){
     <PrimaryBtn onClick={save} disabled={busy} icon="💾">{W2("Tomar bike","Save")}</PrimaryBtn>
   </Sheet>);
 }
-function HeadFixByDay({schedule,students,user,lang,toast,teachers=null,byNo="",byName=""}){
+function HeadFixByDay({schedule,students,user,lang,toast,teachers=null,byNo="",byName="",defaultOpen=false}){
   const W2=(ku,en)=>lang==="en"?en:K(ku);
   const F=window.__FB; const terms=useTerms();
   const today=ymdLocal(new Date());
@@ -11952,7 +11959,7 @@ function HeadFixByDay({schedule,students,user,lang,toast,teachers=null,byNo="",b
     try{ u=F.onSnapshot(F.query(F.collection(F.db,"attendance"),F.where("date","==",date)),sn=>{ const m={}; sn.docs.forEach(d=>{ const v=d.data(); if(v.lessonId!=null&&v.records) m[String(v.lessonId)]=v; }); setAtt(m); },()=>{}); }catch(_){}
     return ()=>{ try{u();}catch(_){} }; },[date]);
   const lessons=(schedule||[]).filter(l=>lessonDates(l,terms,date,date).length).sort((a,b)=>String(a.start||"").localeCompare(String(b.start||"")));
-  return(<details data-fixday="1" style={{marginBottom:14,background:"var(--surface)",border:"1px solid var(--border2)",borderRadius:12,padding:"10px 12px"}}>
+  return(<details data-fixday="1" open={defaultOpen||undefined} style={{marginBottom:14,background:"var(--surface)",border:"1px solid var(--border2)",borderRadius:12,padding:"10px 12px"}}>
     <summary style={{cursor:"pointer",fontWeight:800,fontSize:13.5,color:"var(--text)"}}>🗓 {W2("Rojekê hilbijêre û dersên wê rojê biguherîne","Pick a day and edit that day's lessons")}</summary>
     <div style={{marginTop:10}}>
       <div style={{fontSize:12,color:"var(--text2)",marginBottom:8}}>{W2("Rojekê hilbijêre; dersên wê rojê li jêr xuya dibin. Amadebûn bi mamosteyê re tê rastkirin.","Pick a day; that day's lessons appear below. You can correct attendance alongside the teacher.")}</div>
