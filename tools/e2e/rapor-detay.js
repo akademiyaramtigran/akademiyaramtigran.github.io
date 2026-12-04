@@ -122,9 +122,27 @@ async function routes(ctx) {
   const ea = await ap.evaluate(() => { const d = document.querySelector('[data-eval-detail="20202601"]'); return d ? [...d.querySelectorAll('[data-eval-answer]')].map(e => e.textContent.replace(/\s+/g, ' ')).join(' || ') : ''; });
   ok('Değerlendirme raporu: her değerlendirmenin soru + puan cevapları görünür', /Beşdarî/.test(ea) && /\/10/.test(ea), ea.slice(0, 120));
   await rwc(ap, '[data-rw-new]', '[data-rw-acad="aat"]', '[data-rw-type="analiz"]', '[data-rw-who="student"]'); await ap.waitForTimeout(1500);
+  await ap.selectOption('[data-an-month]', day(14).slice(0, 7)); await ap.waitForTimeout(1200);
   await ap.evaluate(() => { const r = [...document.querySelectorAll('button')].find(x => x.textContent.includes('Rojîn Aram')); r && r.click(); }); await ap.waitForTimeout(800);
   const gaK = await ap.evaluate(() => ({ s: (document.querySelector('[data-an-sessions]') || {}).textContent || '', e: (document.querySelector('[data-an-evs]') || {}).textContent || '' }));
   ok('Genel analiz karnesi: dersler tek tek + değerlendirme cevapları', /Şano 1|Dîroka/.test(gaK.s) && /Beşdarî/.test(gaK.e) && /Nexweşî ya giran/.test(gaK.s), (gaK.s + ' || ' + gaK.e).slice(0, 140));
+  // PDF çıktıları: window.open yakalanır
+  await ap.evaluate(() => { window.__pdf = []; window.open = () => ({ document: { open() {}, write(h) { window.__pdf.push(h); }, close() {} } }); });
+  const lastPdf = async () => (await ap.evaluate(() => window.__pdf[window.__pdf.length - 1] || ''));
+  await ap.evaluate(() => { const b = document.querySelector('[data-an-pdf]'); b && b.click(); }); await ap.waitForTimeout(500);
+  const gl = await lastPdf();
+  ok('Genel analiz PDF: üstte yoklama özeti (hat/izinli/nehat) + değerlendirme ortalaması, altında öğrenci ayrıntısı', /Hat ✓|Came ✓/.test(gl) && /Destûrî 🏷|Leave 🏷/.test(gl) && /Nirxa navîn|Evaluation avg/.test(gl) && /Rojîn Aram/.test(gl) && /Beşdarî/.test(gl), gl.length + '');
+  await ap.evaluate(() => { const b = document.querySelector('[data-an-cardpdf]'); b && b.click(); }); await ap.waitForTimeout(500);
+  const gc = await lastPdf();
+  ok('Genel analiz öğrenci karnesi PDF: yoklama + soru puanları', /Nexweşî ya giran/.test(gc) && /Beşdarî/.test(gc), gc.length + '');
+  await rwc(ap, '[data-rw-new]', '[data-rw-acad="aat"]', '[data-rw-type="eval"]', '[data-rw-who="student"]'); await ap.waitForTimeout(1500);
+  await ap.evaluate(() => document.querySelector('[data-eval-pdf]').click()); await ap.waitForTimeout(500);
+  const ep = await lastPdf();
+  ok('Değerlendirme PDF (toplu): özet + liste + soru puanları, yoklama YOK', /Rojîn Aram/.test(ep) && /Beşdarî/.test(ep) && /Nirxa navîn|Average/.test(ep) && !/Nehat|Absent|Destûrî|Hat ✓/.test(ep), ep.length + '');
+  await ap.evaluate(() => { const r = document.querySelector('[data-eval-row="20202601"] button'); r && r.click(); }); await ap.waitForTimeout(600);
+  await ap.evaluate(() => document.querySelector('[data-eval-pdf-one="20202601"]').click()); await ap.waitForTimeout(500);
+  const eo = await lastPdf();
+  ok('Değerlendirme PDF (öğrenciye özel): ortalama + sorular/puanlar, yoklama yok', /Rojîn Aram/.test(eo) && /Beşdarî/.test(eo) && /\/ 10/.test(eo) && !/Nehat|Absent|Destûrî/.test(eo), eo.length + '');
   ok('Sayfa hatası yok', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(out.join('\n')); await b.close(); process.exit(out.some(l => l.startsWith('❌')) ? 1 : 0);
 })().catch(e => { console.error('E2E HATA', e); process.exit(1); });
