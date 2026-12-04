@@ -1,0 +1,54 @@
+# Bir öğretmenin bir dersin değerlendirme formuna YANLIŞLIKLA verdiği yanıtları listeler veya siler.
+# Önce "listele" ile çalıştırın (hiçbir şey silmez), çıktıyı kontrol edin, sonra "sil" ile tekrar çalıştırın.
+# Formlar ve başkalarının yanıtları silinmez. Elle çalıştırılır: Actions → "Değerlendirme yanıtlarını temizle".
+name: Değerlendirme yanıtlarını temizle
+
+on:
+  workflow_dispatch:
+    inputs:
+      hoca:
+        description: "Öğretmen adı (bir parça yeter, ör. Jiyanda)"
+        required: true
+        default: "Jiyanda"
+      ders:
+        description: "Ders adı (bir parça yeter, ör. Deng û Laş)"
+        required: true
+        default: "Deng û Laş"
+      mod:
+        description: "listele (silmez) veya sil"
+        required: true
+        default: "listele"
+        type: choice
+        options: [listele, sil]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+
+jobs:
+  yanit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bağımlılıklar
+        run: npm install --omit=dev --no-audit --no-fund
+        working-directory: functions
+      - name: Yanıtları listele / sil
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          HOCA: ${{ inputs.hoca }}
+          DERS: ${{ inputs.ders }}
+          MOD: ${{ inputs.mod }}
+        run: |
+          if [ -z "$SA" ]; then echo "::error::FIREBASE_SERVICE_ACCOUNT sırrı yok"; exit 1; fi
+          KEY="$RUNNER_TEMP/sa.json"; printf '%s' "$SA" > "$KEY"
+          export GOOGLE_APPLICATION_CREDENTIALS="$KEY" NODE_PATH="$PWD/functions/node_modules"
+          if [ "$MOD" = "sil" ]; then node tools/yanit-sil.js --hoca "$HOCA" --ders "$DERS" --sil; else node tools/yanit-sil.js --hoca "$HOCA" --ders "$DERS"; fi
+          rm -f "$KEY"
