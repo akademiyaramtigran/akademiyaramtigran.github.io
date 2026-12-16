@@ -39,7 +39,11 @@ service firebase.storage {
     function isRegistrar() { return authed() && lvlIn(['admin', 'registrar']); }
     function isImage(max) { return request.resource.contentType.matches('image/.*') && request.resource.size < max; }
     // SVG betik taşıyabilir: hiçbir yerde kabul edilmez
-    function safeImage(max) { return isImage(max) && request.resource.contentType != 'image/svg+xml'; }
+    // ("image/svg+xml; charset=utf-8" gibi parametreli yazımlar da reddedilsin diye eşitlik değil desen kullanılır)
+    function notSvg() { return !request.resource.contentType.lower().matches('.*svg.*'); }
+    function safeImage(max) { return isImage(max) && notSvg(); }
+    function appFile() { return request.resource.size < 8 * 1024 * 1024 && notSvg()
+      && (request.resource.contentType.matches('image/(jpeg|png|webp|gif|heic|heif)') || request.resource.contentType == 'application/pdf'); }
 
     // Profil fotoğrafları: photos/students/<fireId>.jpg — öğrenci yalnızca KENDİ fotoğrafını
     // yükler (belge sahibi Firestore'dan doğrulanır); personel hepsini yönetir.
@@ -103,10 +107,7 @@ service firebase.storage {
     // Çocuk akademisi başvuru belgeleri — yalnızca Zarok başvuru dönemi açıkken
     match /zarok-applications/{allPaths=**} {
       allow read:   if isRegistrar();
-      allow create: if request.resource.size < 8 * 1024 * 1024
-                    && (request.resource.contentType.matches('image/.*')
-                        || request.resource.contentType == 'application/pdf')
-                    && request.resource.contentType != 'image/svg+xml'
+      allow create: if appFile()
                     && firestore.get(/databases/(default)/documents/config/zarok).data.open == true;
       allow update, delete: if isRegistrar();
     }
@@ -114,10 +115,7 @@ service firebase.storage {
     match /applications/{allPaths=**} {
       allow read:   if isRegistrar();
       // Girişsiz başvuru yüklemesi: yalnızca dönem açıkken, en fazla 8MB, görsel veya PDF.
-      allow create: if request.resource.size < 8 * 1024 * 1024
-                    && (request.resource.contentType.matches('image/.*')
-                        || request.resource.contentType == 'application/pdf')
-                    && request.resource.contentType != 'image/svg+xml'
+      allow create: if appFile()
                     && firestore.get(/databases/(default)/documents/config/applications).data.open == true;
       allow update, delete: if isRegistrar();
     }
