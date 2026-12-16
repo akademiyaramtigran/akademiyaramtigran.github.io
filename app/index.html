@@ -8334,8 +8334,13 @@ function reportClassOk(d,headArea,students){ if(!d||!d.kind) return false; if(!h
 function classesOfStudent(docs,no){ return (docs||[]).filter(d=>d.kind&&d.status!=="closed"&&inClass(d,no)); }
 // Dersin öğrenci listesi: sınıfa bağlıysa o sınıf; değilse dersin alanı (genel → herkes)
 function lessonRoster(ls,students,docs){
-  const all=(students||[]).filter(s=>!s.isAdmin);
-  if(ls&&ls.classId){ const d=(docs||[]).find(x=>x.id===ls.classId); return d?all.filter(s=>inClass(d,s.no)):[]; }
+  // Atölye sınıfına kayıtlı öğrenci "yalnız atölye öğrencisi"dir (akademi listelerinde yoktur): yalnız atölye dersinin listesinde çıkar;
+  // genel / alan derslerinin yoklama listesine (sınıflı ya da sınıfsız) girmez — aynı kişiyi iki kayıtla tutan durumda çift görünmesin.
+  const wsSet=wsOnlyNos(docs);
+  const d0=(ls&&ls.classId)?(docs||[]).find(x=>x.id===ls.classId):null;
+  const wsLesson=isWsClass(d0);
+  const all=(students||[]).filter(s=>!s.isAdmin&&(wsLesson||!wsSet.has(String(s.no))));
+  if(ls&&ls.classId) return d0?all.filter(s=>inClass(d0,s.no)):[];
   if(!ls||!ls.area||ls.area==="genel") return all;
   return all.filter(s=>s.area===ls.area);
 }
