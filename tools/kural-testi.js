@@ -244,7 +244,12 @@ const { ref, uploadString, uploadBytes, getBytes, listAll } = require('firebase/
   await t('Çocuk öğretmeni veli iletişimini okur', getDoc(doc(kt, 'guardians/92026001')), true);
   await t('Çocuk öğretmeni yoklama yazar', addDoc(collection(kt, 'kidAttendance'), { kidId: 'K1', guardianNos: ['92026001'], type: 'in' }), true);
   await t('Çocuk öğretmeni genel duyuru gönderemez (yalnız sınıfına)', addDoc(collection(kt, 'kidAnnouncements'), { title: 'x' }), false);
-  await t('Çocuk öğretmeni veliye yanıt yazar', addDoc(collection(kt, 'kidMessages'), { guardianNo: '92026001', text: 'y', from: 'staff' }), true);
+  await t('Çocuk öğretmeni veliye yanıt yazar', addDoc(collection(kt, 'kidMessages'), { guardianNo: '92026001', text: 'y', from: 'staff', by: 'Mamoste', byNo: '72026001', read: false }), true);
+  await t('Çocuk öğretmeni veli adına (from guardian) yazamaz', addDoc(collection(kt, 'kidMessages'), { guardianNo: '92026001', text: 'y', from: 'guardian', byNo: '72026001' }), false);
+  await t('Çocuk öğretmeni BAŞKASININ numarasıyla yazamaz', addDoc(collection(kt, 'kidMessages'), { guardianNo: '92026001', text: 'y', from: 'staff', byNo: '72026003' }), false);
+  await t('Çocuk öğretmeni fazladan alan ekleyemez', addDoc(collection(kt, 'kidMessages'), { guardianNo: '92026001', text: 'y', from: 'staff', byNo: '72026001', isAdmin: true }), false);
+  await t('Çocuk öğretmeni mesaj metnini DEĞİŞTİREMEZ (yalnız okundu)', updateDoc(doc(kt, 'kidMessages/M1'), { text: 'değişti' }), false);
+  await t('Çocuk öğretmeni mesajı okundu işaretler', updateDoc(doc(kt, 'kidMessages/M1'), { read: true }), true);
   // Öğretmenler arası özel mesaj (kidStaffMsgs): yalnız gönderen ve alıcı okur; veli/yetişkin akademi okuyamaz; grup yok
   const sm = (from, to, extra) => Object.assign({ text: 'Silav', fromNo: from, fromName: 'X', to, toName: 'Y', members: [from, to], createdAt: serverTimestamp() }, extra || {});
   const kt3 = as('72026003@zmamoste.aat'), kt4 = as('72026004@zmamoste.aat'), vSm = as('92026001@veli.aat'), tSm = as('11202601@ogretmen.aat');
