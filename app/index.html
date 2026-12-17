@@ -8130,6 +8130,11 @@ function HeadMessagesPanel({user,inbox,sent,students,teachers,lang,t,toast}){
   const sentU=(sent||[]).filter((m,i,a)=>!m.bulkId||a.findIndex(x=>x.bulkId===m.bulkId)===i);
   const list=mode==="inbox"?inbox:sentU;
   const unreadN=inbox.filter(m=>!m.read).length;
+  // Silme: bir mesaj (toplu gönderim = öğrenci başına kayıtların hepsi) ya da sekmedeki hepsi; başkasının mesajı yalnız kendi listesinden kalkar
+  const idsOf=m=>m.bulkId?(sent||[]).filter(x=>x.bulkId===m.bulkId).map(x=>x.fireId).filter(Boolean):[m.fireId].filter(Boolean);
+  async function delMany(ms,ask){ if(!ms.length||!window.confirm(ask)) return; setOpen(null);
+    try{ await Promise.all([...new Set(ms.flatMap(idsOf))].map(id=>window.__FB.deleteMessage(id))); toast("🗑 "+W("Peyam hat jêbirin","Deleted")+" ("+ms.length+")"); }
+    catch(e){ toast("❌ "+(e.code||e.message)); } }
   return(
     <div>
       <div style={{marginBottom:14}}>
@@ -8169,6 +8174,8 @@ function HeadMessagesPanel({user,inbox,sent,students,teachers,lang,t,toast}){
       ):(
         list.length===0?<EmptyState icon={mode==="inbox"?"inbox":"send"} text={W("Peyam tune","No messages")}/>:
         <div style={{display:"flex",flexDirection:"column",gap:10}}>
+        <div style={{display:"flex",justifyContent:"flex-end"}}><button type="button" data-msg-delall={mode} onClick={()=>delMany(list,W("Hemû peyamên vê lîsteyê werin jêbirin?","Delete all messages in this list?")+" ("+list.length+")")}
+          style={{padding:"7px 12px",borderRadius:10,border:"1px solid var(--border2)",background:"var(--bg2)",color:"var(--red)",fontWeight:700,fontSize:12.5,cursor:"pointer"}}>🗑 {W("Hemûyan jê bibe","Delete all")} ({list.length})</button></div>
         {list.map(m=>{
           const isOpen=open===m.fireId, un=mode==="inbox"&&!m.read;
           const ic=m.fromType==="student"?"user":m.fromType==="admin"?"shield":mode==="sent"?"send":"msg";
@@ -8187,6 +8194,8 @@ function HeadMessagesPanel({user,inbox,sent,students,teachers,lang,t,toast}){
                   </div>
                 </div>
                 {un&&<span className="c-dot"/>}
+                <button type="button" aria-label={W("Jê bibe","Delete")} data-msg-rowdel={m.fireId} onClick={e=>{ e.stopPropagation(); delMany([m],W("Ev peyam were jêbirin?","Delete this message?")); }}
+                  style={{flexShrink:0,width:36,height:36,borderRadius:10,border:"1px solid var(--border2)",background:"var(--bg2)",cursor:"pointer",fontSize:15}}>🗑</button>
               </div>
               {isOpen&&(
                 <div style={{padding:"0 14px 14px",borderTop:"1px solid var(--border)"}}>
@@ -8445,6 +8454,25 @@ function LessonCatalogPanel({teachers,schedule,lang,toast}){
     }catch(e){ toast("❌ "+((e&&(e.code||e.message))||"error")); }
     setBusy("");
   }
+  // Dubare dersler (dosyadan yüklemede aynı ders birkaç kez / farklı öğretmen kümeleriyle açılmış): aynı alan + tür + sınıf + ad → tek ders, öğretmenler birleşir
+  const normN=x=>String(x||"").trim().toLocaleLowerCase("tr").replace(/\s+/g," ");
+  const dupGroups=(()=>{ const m=new Map(); lessons.forEach(d=>{ const k=[d.area||"",d.category||"main",d.classId||"",normN(d.name)].join("|"); if(!m.has(k)) m.set(k,[]); m.get(k).push(d); }); return [...m.values()].filter(g=>g.length>1); })();
+  async function mergeDup(g){
+    if(busy) return;
+    const sorted=g.slice().sort((x,y)=>progCount(y.id)-progCount(x.id)), keep=sorted[0], rest=sorted.slice(1);
+    const nos=[...new Set(g.flatMap(d=>(d.teacherNos||[]).map(String)))]; const tf=teacherFields(nos,tchs);
+    if(!window.confirm(W2("Ev dersên dubare bibin yek?","Merge these duplicate lessons?")+"\n"+keep.name+" · "+g.length+" → 1\n"+W2("Mamoste","Teachers")+": "+(tf.teacherNames.join(", ")||"—")+"\n"+W2("Tomarên bernameyê û amadebûn wekî xwe dimînin.","Schedule entries and attendance are kept."))) return;
+    setBusy("merge");
+    try{
+      const def={name:keep.name,area:keep.area,category:keep.category||"main",classId:keep.classId||null,teacherNos:tf.teacherNos,teacherNames:tf.teacherNames,guestTeacher:tf.teacherNos.length?null:(g.map(d=>d.guestTeacher).find(Boolean)||null)};
+      await F.setDoc(F.doc(F.db,"lessons",keep.id),{...def,updatedAt:F.serverTimestamp()},{merge:true});
+      const ids=new Set(g.map(d=>d.id)); let n=0;
+      for(const l of (schedule||[]).filter(x=>ids.has(x.lessonDefId))){ await F.updateDoc(F.doc(F.db,"schedule",l.fireId||String(l.id)),{...lessonEntryFields({...def,id:keep.id},tchs),updatedAt:F.serverTimestamp()}); n++; }
+      for(const d of rest) await F.deleteDoc(F.doc(F.db,"lessons",d.id));
+      toast("✅ "+W2("Hatin yekkirin","Merged")+" · "+g.length+" → 1 · "+n+" "+W2("tomar","entries"));
+    }catch(e){ toast("❌ "+((e&&(e.code||e.message))||"error")); }
+    setBusy("");
+  }
   const backup=()=>downloadJSON("ders-yedek-"+ymdLocal(new Date())+".json",{exportedAt:new Date().toISOString(),schedule:(schedule||[]),lessons});
   return(<div data-lesson-catalog="1">
     {(legacy.length>0||lessons.some(d=>d.migrated===true))&&<div data-lesson-migrate="1" style={{...box,borderColor:"#f0dca8",background:"#fffaf0"}}>
@@ -8462,6 +8490,13 @@ function LessonCatalogPanel({teachers,schedule,lang,toast}){
         </div>
         <div style={{display:"flex",gap:8,marginTop:8}}><button type="button" data-mig-run="1" disabled={!!busy} onClick={runMigration} style={btn()}>{busy==="mig"?"…":"▶ "+W2("Veguhezîne","Convert")}</button><button type="button" onClick={()=>setMig(null)} style={ghost}>{W2("Betal","Cancel")}</button></div>
       </div>}
+    </div>}
+    {dupGroups.length>0&&<div data-lesson-dups={dupGroups.length} style={{...box,borderColor:"#f79009",background:"#fffaf0"}}>
+      <div style={{fontWeight:800,color:"var(--text)",marginBottom:4}}>⚠ {W2("Dersên dubare","Duplicate lessons")} ({dupGroups.length})</div>
+      <div style={small}>{W2("Heman nav + beş + cure + sinif li çend derseke hatiye tomarkirin. Yek bike: mamoste tev dibin yek, bername û amadebûn nayên guhertin.","The same name + field + type + class was recorded more than once. Merge: teachers are combined; schedule and attendance are untouched.")}</div>
+      {dupGroups.map(g=><div key={g[0].id} data-lesson-dup={g[0].id} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 0",borderTop:"1px solid var(--border2)",marginTop:8}}>
+        <div style={{flex:1,minWidth:0,fontSize:12.5,color:"var(--text)"}}><b>{g[0].name}</b> <span style={small}>{areaName(g[0].area,lang)} · {g.length}× · {g.map(d=>(d.teacherNames||[]).join(", ")||d.guestTeacher||"—").join(" | ")}</span></div>
+        <button type="button" data-lesson-merge={g[0].id} disabled={!!busy} onClick={()=>mergeDup(g)} style={btn()}>{busy==="merge"?"…":"🔗 "+W2("Yek bike","Merge")}</button></div>)}
     </div>}
     <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}>
       <button type="button" onClick={()=>setAreaF("all")} style={chip(areaF==="all")}>{W2("Hemû","All")} ({lessons.length})</button>
@@ -13199,7 +13234,10 @@ function StudentAttendanceReport({students,schedule,allSchedule,teachers,allTeac
   const col=v=>v==null?"var(--text2)":pctColor(v);
   // Derse göre
   const lessons=(()=>{ const m=new Map();
-    docs.forEach(d=>{ const k=String(d.lessonId); const ls=lsById.get(k);
+    // Aynı dersin birden çok program kaydı (dosyadan yüklemede gün/saat başına ayrı kayıt) tek satırda toplanır:
+    // ders kataloğuna bağlıysa lessonDefId, değilse ad + öğretmen + sınıf aynıysa
+    const canon=new Map(), gkOf=ls=>ls?(ls.lessonDefId?"d:"+ls.lessonDefId:"n:"+[String(ls.name||"").trim().toLocaleLowerCase("tr"),String(ls.teacherNo||ls.teacherName||ls.guestTeacher||""),String(ls.classId||"")].join("|")):null;
+    docs.forEach(d=>{ let k=String(d.lessonId); const ls=lsById.get(k); const gk=gkOf(ls); if(gk){ if(!canon.has(gk)) canon.set(gk,k); k=canon.get(gk); }
       const x=m.get(k)||{k,name:(ls&&ls.name)||d.lessonName||k,teacher:(ls&&(ls.teacherName||ls.guestTeacher))||d.teacherName||"",classId:(ls&&ls.classId)||d.classId||"",on:0,late:0,off:0,leave:0,sess:[],who:{off:new Map(),late:new Map(),leave:new Map()}};
       const s={date:d.date,on:[],late:[],off:[],leave:[]};
       Object.entries(d.records).forEach(([sid,v])=>{ const st=stById.get(String(sid)); if(!st||!s[v]) return; s[v].push(st.name); x[v]++;
@@ -13298,7 +13336,7 @@ function StudentAttendanceReport({students,schedule,allSchedule,teachers,allTeac
               <span style={{fontSize:11.5,color:"var(--text2)"}}>{x.teacher?"👩‍🏫 "+x.teacher+" · ":""}{cd?classLabel(cd,lang)+" · ":""}{x.sess.length} {W2("car","sessions")} · ✓ {x.on} · ⏱ {x.late} · ✗ {x.off}{x.leave?" · 🏷 "+x.leave:""}</span></span>
             <span className="c-pct" style={{fontSize:17,fontWeight:800,color:col(x.pct)}}>{x.pct==null?"—":x.pct+"%"}</span>
           </button>
-          {op&&<div style={{padding:"0 12px 10px"}}>{x.sess.map(s=>(<div key={s.date} data-rw-session={s.date} style={{fontSize:12.5,padding:"6px 0",borderTop:"1px solid var(--border2)",color:"var(--text)"}}>
+          {op&&<div style={{padding:"0 12px 10px"}}>{x.sess.map((s,si)=>(<div key={s.date+"-"+si} data-rw-session={s.date} style={{fontSize:12.5,padding:"6px 0",borderTop:"1px solid var(--border2)",color:"var(--text)"}}>
             <b>{fmtDateTx(s.date)}</b> · {s.on.length+s.late.length}/{s.on.length+s.late.length+s.off.length}
             {s.off.length>0&&<div style={{color:"#b42318"}}>✗ {s.off.join(", ")}</div>}
             {s.late.length>0&&<div style={{color:"#b45309"}}>⏱ {s.late.join(", ")}</div>}
@@ -13379,9 +13417,9 @@ function AttendanceFixModal({ls,date,students,user,lang,toast,onClose}){
     setBusy(false);
   }
   const btn=(on,bg)=>({padding:"7px 10px",borderRadius:9,border:"none",fontWeight:800,fontSize:12,cursor:"pointer",background:on?bg:"var(--bg2)",color:on?"#fff":"var(--text2)"});
-  return(<>
-    <div onClick={()=>onClose(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.55)",zIndex:300}}/>
-    <div data-att-fix={docId} style={{position:"fixed",bottom:0,left:0,right:0,maxWidth:640,margin:"0 auto",background:"var(--surface)",borderRadius:"20px 20px 0 0",zIndex:301,maxHeight:"var(--vh88)",overflowY:"auto",padding:"16px 16px calc(24px + var(--sab))"}}>
+  return ReactDOM.createPortal(<>
+    <div onClick={()=>onClose(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.55)",zIndex:9000}}/>
+    <div data-att-fix={docId} style={{position:"fixed",bottom:0,left:0,right:0,maxWidth:640,margin:"0 auto",background:"var(--surface)",borderRadius:"20px 20px 0 0",zIndex:9001,maxHeight:"var(--vh88)",overflowY:"auto",padding:"16px 16px calc(24px + var(--sab))"}}>
       <div style={{fontSize:16,fontWeight:800,color:"var(--text)"}}>✍ {W2("Amadebûnê bi destan bike / rast bike","Enter / correct attendance")}</div>
       <div style={{fontSize:12.5,color:"var(--text2)",margin:"4px 0 12px"}}>{ls.name} · {fmtDateTx(date)} {ls.start?"· "+ls.start:""}{meta.teacherName?" · 👩‍🏫 "+meta.teacherName:""}</div>
       {onLeaveL.length>0&&<div style={{fontSize:12,color:"#185FA5",marginBottom:8}}>🏷 {W2("Bi destûr","On leave")}: {onLeaveL.map(x=>x.name).join(", ")}</div>}
@@ -13403,7 +13441,7 @@ function AttendanceFixModal({ls,date,students,user,lang,toast,onClose}){
         </div></details>
       <button onClick={()=>onClose(false)} style={{marginTop:12,width:"100%",padding:11,borderRadius:10,border:"1px solid var(--border2)",background:"var(--surface)",color:"var(--text)",fontWeight:700,cursor:"pointer"}}>{W2("Bigire","Close")}</button>
     </div>
-  </>);
+  </>,document.body);
 }
 
 // ══ Öğretmen derse katılım raporu ══
