@@ -96,6 +96,7 @@ async function routes(ctx) {
   const lessonOrder = () => p.evaluate(() => [...document.querySelectorAll('[data-rw-lesson]')].map(e => e.dataset.rwLesson).join(','));
   const gL = await lessonPct();
   ok('Derse göre: Şano 1 %50 (Rojîn 0/2 + Baran 2/2), Şan %50, Dîroka Hunerê %100 (yalnız bölüm öğrencisi), müzik dersi yok', gL['11'] === '50%' && gL['12'] === '50%' && gL['13'] === '100%' && !gL['14'], JSON.stringify(gL));
+  ok('Yoklaması girilmemiş dersler raporda görünür (bu hafta yoklaması olmayan oturumlar)', (await p.locator('[data-rw-noentry]').count()) === 1 && (await p.locator('[data-rw-noent]').count()) > 0 && !(await txt('[data-rw-noentry]')).includes('Piyano'), await txt('[data-rw-noentry] summary'));
   ok('Derse göre: en çok katılan ders en üstte', (await lessonOrder()).startsWith('13'), await lessonOrder());
   await clk('[data-rw-lesson="11"] button');
   const ses = await p.evaluate(() => [...document.querySelectorAll('[data-rw-lesson="11"] [data-rw-session]')].map(e => e.innerText.replace(/\n/g, ' ')));

@@ -608,6 +608,7 @@ window.AAT_TX={"ku":{},"zza":{},"tr":{"Berpirsê sinifê":"Sınıf sorumlusu","b
 "Ev dersên dubare bibin yek?":"Bu mükerrer dersler birleştirilsin mi?",
 "Tomarên bernameyê û amadebûn wekî xwe dimînin.":"Program kayıtları ve yoklamalar olduğu gibi kalır.",
 "Hatin yekkirin":"Birleştirildi",
+"ders hîn amadebûna wan nehatiye girtin":"ders için henüz yoklama girilmedi",
 "Hemûyan jê bibe":"Hepsini sil",
 "Hemû peyamên vê lîsteyê werin jêbirin?":"Bu listedeki tüm mesajlar silinsin mi?",
 "⚠ Sernav pêwîst e — bi kêmanî bi zimanekî (KU/ZZA/TR/EN)":"⚠ Başlık gerekli — en az bir dilde (KU/ZZA/TR/EN)",
