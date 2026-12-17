@@ -623,11 +623,12 @@ service cloud.firestore {
             && string(request.resource.data.get('body', '')).size() <= 5000
             && string(request.resource.data.get('subject', '')).size() <= 300)
         || (isTeacherLvl() && teacherMsgOk(request.resource.data));
-      allow update: if staffW()
-        || ((headLvl() || (isStudent() && resource.data.get('recipientNo', '') == prefix()))
+      // Sıradan öğretmen başkasının mesajını DEĞİŞTİREMEZ / SİLEMEZ (yalnız okundu işareti); kendi listesinden gizleme userHidden ile yapılır
+      allow update: if (staffW() && !isTeacherLvl())
+        || ((headLvl() || isTeacherLvl() || (isStudent() && resource.data.get('recipientNo', '') == prefix()))
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']));
       // Bölüm sorumlusu kendi gelen kutusundaki (kendisine / kendi bölümüne gelen) ve gönderdiği mesajları silebilir
-      allow delete: if staffW()
+      allow delete: if (staffW() && !isTeacherLvl())
         || (headLvl() && (resource.data.get('recipientNo', '') == prefix() || resource.data.get('senderNo', '') == prefix()
             || (resource.data.get('toRole', '') == 'head' && resource.data.get('toArea', '') == headArea())));
     }
@@ -703,7 +704,8 @@ service cloud.firestore {
     // Cihaz kaydı: doküman kimliği = kullanıcı no; herkes yalnızca kendi cihazını
     match /devices/{no} {
       allow read: if isStaff() || (member() && prefix() == no);
-      allow write: if staffW() || (member() && prefix() == no);
+      // Sıradan öğretmen başkasının cihaz kilidini değiştiremez / sıfırlayamaz (yalnız kendi kaydı)
+      allow write: if (staffW() && !isTeacherLvl()) || (member() && prefix() == no);
     }
 
     // ════════════════════════════════════════════════════════════════════
