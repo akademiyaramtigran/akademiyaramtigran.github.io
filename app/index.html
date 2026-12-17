@@ -7940,7 +7940,7 @@ function AatHeadPanel({user,students,teachers,schedule,t,lang,toast,onLogout,onS
           <div style={{fontSize:12.5,color:"var(--text2)",marginBottom:10,lineHeight:1.6}}>{lang==="en"?"Pick a date: every lesson of your department that day is listed. Open a lesson to correct or enter its attendance, add leave, mark it not held or change the teacher.":K("Rojekê hilbijêre: dersên beşa te yên wê rojê li jêr xuya dibin. Dersekê veke da amadebûnê rast bikî an bigirî, destûr zêde bikî, wekî “nehat kirin” nîşan bikî an mamosteyê biguherînî.")}</div>
           <HeadFixByDay defaultOpen schedule={[...aSchedule,...wsSchedule]} students={[...aStudents,...wsStudents]} user={{name:user.name,no:String(user.no||"")}} teachers={teachers||[]} byNo={String(user.no||"")} byName={user.name} lang={lang} toast={toast}/></>}
         {tab==="schedule"&&<AdminScheduleTab mode="head" byName={user.name} byNo={String(user.no||"")} fixedArea={area} schedule={[...aSchedule,...wsSchedule]} teachers={teachers||[]} students={aStudents} fixStudents={[...aStudents,...wsStudents]} lang={lang} t={t} toast={toast} onDataChange={onDataChange}/>}
-        {tab==="reports"&&<AdminReportCenter students={aStudents} wsStudents={GEN?undefined:wsStudents} wsSchedule={wsSchedule} allStudents={(students||[]).filter(x=>!x.isAdmin&&!wsNos.has(String(x.no)))} teachers={aTeachers} schedule={aSchedule} allSchedule={schedule||[]} allTeachers={teachers||[]} lang={lang} t={t} toast={toast} byName={user.name} user={user} headArea={area} headNo={myNo} headScope={hScope}/>}
+        {tab==="reports"&&<AdminReportCenter students={aStudents} wsStudents={GEN?undefined:wsStudents} wsSchedule={wsSchedule} allStudents={(students||[]).filter(x=>!x.isAdmin&&!wsNos.has(String(x.no)))} teachers={aTeachers} schedule={aSchedule} allSchedule={schedule||[]} allTeachers={teachers||[]} lang={lang} t={t} toast={toast} byName={user.name} user={user} headArea={area} headNo={myNo} headScope={hScope} allScope={GEN}/>}
         {tab==="profile"&&<StaffProfileView user={user} roleLabel={roleLabel} icon="🎓" lang={lang} t={t} toast={toast} onLogout={onLogout} onDataChange={onDataChange}/>}
       </div>
     </div>
@@ -13007,10 +13007,12 @@ function rwRange(p,term,cf,ct){ const d=new Date(), y=d.getFullYear(), m=d.getMo
   if(p==="term"&&term) return [term.start||eduYearStart(),term.end&&term.end<today?term.end:today];
   if(p==="custom") return [cf||eduYearStart(),ct||today];
   return [eduYearStart(),today]; }
-function AdminReportCenter({students,allStudents,teachers,schedule,allSchedule,allTeachers,lang,t,toast,byName,headArea,headNo,headScope,registrar,kidOnly,kidScope,user,wsStudents,wsSchedule}){
+function AdminReportCenter({students,allStudents,teachers,schedule,allSchedule,allTeachers,lang,t,toast,byName,headArea,headNo,headScope,allScope,registrar,kidOnly,kidScope,user,wsStudents,wsSchedule}){
   const W2=(ku,en)=>lang==="en"?en:K(ku);
   const isHead=!!headArea, isAdmin=!isHead&&!registrar;
-  const docScope0=headArea==="genel"&&headScope?headScope.lessonIds:null, teachScope=headArea==="genel"&&headScope?headScope.teacherNos:null;
+  // Genel sorumlu (allScope): tüm alanların devam · nirxandin · genel analiz raporları (yönetici gibi alan süzgeciyle); aksi hâlde yalnız genel dersler
+  const genAll=headArea==="genel"&&!!allScope, eHead=genAll?"":headArea;
+  const docScope0=!genAll&&headArea==="genel"&&headScope?headScope.lessonIds:null, teachScope=!genAll&&headArea==="genel"&&headScope?headScope.teacherNos:null;
   const [acad,setAcad]=useState(kidOnly?"kid":(isHead?"aat":null));
   const [area,setArea]=useState("all");
   const [type,setType]=useState(null), [who,setWho]=useState(null), [per,setPer]=useState("year");
@@ -13024,10 +13026,11 @@ function AdminReportCenter({students,allStudents,teachers,schedule,allSchedule,a
   const reset=()=>{ setSect("rep"); if(!kidOnly&&!isHead) setAcad(null); setArea("all"); setType(null); setWho(null); setPer("year"); setArch(false); setWsMode(false); };
   // Alan süzgeci (yönetici / Öğrenci İşleri)
   const SCH=allSchedule||schedule||[], TCH=allTeachers||teachers||[];
-  const aS=wsOn?(wsStudents||[]):isHead||area==="all"?students:(students||[]).filter(s=>s.area===area);
-  const aSch=wsOn?(wsSchedule||[]):isHead||area==="all"?schedule:(schedule||[]).filter(l=>l.area===area);
+  const bS=genAll?(allStudents||students):students, bSch=genAll?SCH:schedule, bT=genAll?TCH:teachers;
+  const aS=wsOn?(wsStudents||[]):(isHead&&!genAll)||area==="all"?bS:(bS||[]).filter(s=>s.area===area);
+  const aSch=wsOn?(wsSchedule||[]):(isHead&&!genAll)||area==="all"?bSch:(bSch||[]).filter(l=>l.area===area);
   const wsTeachers=wsOn?(()=>{ const nos=new Set((wsSchedule||[]).map(l=>String(l.teacherNo||"")).filter(Boolean)); return (TCH||[]).filter(x=>nos.has(String(x.no))); })():[];
-  const aT=wsOn||isHead||area==="all"?teachers:(()=>{ const nos=new Set(aSch.map(l=>String(l.teacherNo||""))); return (teachers||[]).filter(x=>x.area===area||nos.has(String(x.no))); })();
+  const aT=wsOn||(isHead&&!genAll)||area==="all"?bT:(()=>{ const nos=new Set(aSch.map(l=>String(l.teacherNo||""))); return (bT||[]).filter(x=>x.area===area||nos.has(String(x.no))); })();
   const [from,to]=rwRange(per,actTerm,cf,ct);
   const KID=acad==="kid";
   const types=sect==="lists"
@@ -13056,7 +13059,7 @@ function AdminReportCenter({students,allStudents,teachers,schedule,allSchedule,a
           <button key={k} type="button" data-rw-acad={k} className={chip(acad===k)} onClick={()=>{setAcad(k);setType(null);setWho(null);}}>{l}</button>)}
       </Step>}
       {acad&&<Step n={++n} label={W2("Qad","Field")} done>
-        {isHead||kidOnly?<span data-rw-area-fixed="1" style={{fontWeight:700,color:"var(--text)",padding:"8px 0"}}>{headArea==="genel"?W2("Dersên giştî","General lessons"):(typeof ZAROK_AREA_NAMES!=="undefined"&&ZAROK_AREA_NAMES[headArea]?(lang==="en"?ZAROK_AREA_NAMES[headArea][1]:K(ZAROK_AREA_NAMES[headArea][0])):areaName(headArea,lang))}</span>
+        {(isHead&&!genAll)||kidOnly?<span data-rw-area-fixed="1" style={{fontWeight:700,color:"var(--text)",padding:"8px 0"}}>{headArea==="genel"?W2("Dersên giştî","General lessons"):(typeof ZAROK_AREA_NAMES!=="undefined"&&ZAROK_AREA_NAMES[headArea]?(lang==="en"?ZAROK_AREA_NAMES[headArea][1]:K(ZAROK_AREA_NAMES[headArea][0])):areaName(headArea,lang))}</span>
           :KID?<span style={{fontWeight:700,color:"var(--text)",padding:"8px 0"}}>{W2("Hemû qad","All fields")}</span>
           :<select aria-label={W2("Qad","Field")} data-rw-area="1" value={area} onChange={e=>setArea(e.target.value)} style={{...selectStyle,minWidth:200}}>
             <option value="all">{W2("Hemû qad","All fields")}</option>
@@ -13082,12 +13085,12 @@ function AdminReportCenter({students,allStudents,teachers,schedule,allSchedule,a
       <div style={{fontSize:11.5,color:"var(--text2)",marginTop:4}}>📅 {fmtDateTx(from)} → {fmtDateTx(to)}</div></>}
     </Card>
     {!ready&&<Note icon="report">{sect==="lists"&&KID?W2("Lîsteyên Akademiya Zarokan di panela Karûbarên Xwendekaran de ne.","Children's Academy lists are in the Student Affairs panel."):W2("Gav bi gav hilbijêre; rapor li jêr tê amadekirin.","Choose step by step; the report is prepared below.")}</Note>}
-    {ready&&!KID&&type==="devam"&&who==="student"&&<StudentAttendanceReport key={area+(wsOn?"~ws":"")+from+to} students={aS} schedule={aSch} allSchedule={SCH} teachers={aT} allTeachers={TCH} docScope={docScope0} headArea={headArea} from={from} to={to} lang={lang} toast={toast} byName={byName}/>}
+    {ready&&!KID&&type==="devam"&&who==="student"&&<StudentAttendanceReport key={area+(wsOn?"~ws":"")+from+to} students={aS} schedule={aSch} allSchedule={SCH} teachers={aT} allTeachers={TCH} docScope={docScope0} headArea={eHead} from={from} to={to} lang={lang} toast={toast} byName={byName}/>}
     {ready&&!KID&&type==="devam"&&who==="teacher"&&<TeacherAttendanceReport key={area+(wsOn?"~ws":"")+from+to} noRange canFix fixCtx={{students:aS,user}} teachers={aT} schedule={aSch} allTeachers={TCH} fromP={from} toP={to} lang={lang} toast={toast}/>}
-    {ready&&!KID&&type==="eval"&&<EvalCombinedReport key={who+area+(wsOn?"~ws":"")+from+to} who={who} fromP={from} toP={to} students={aS} teachers={aT} allTeachers={TCH} teachScope={teachScope} headArea={headArea} lang={lang} toast={toast} byName={byName}/>}
+    {ready&&!KID&&type==="eval"&&<EvalCombinedReport key={who+area+(wsOn?"~ws":"")+from+to} who={who} fromP={from} toP={to} students={aS} teachers={aT} allTeachers={TCH} teachScope={teachScope} headArea={eHead} lang={lang} toast={toast} byName={byName}/>}
     {ready&&!KID&&type==="list"&&<StudentListReport key={wsOn?"ws":"aat"} students={wsOn?aS:headArea==="genel"?(allStudents||students):isHead||area==="all"?students:aS} lockArea={isHead&&headArea!=="genel"?headArea:null} exWs={headArea==="genel"} onlyWs={wsOn} lang={lang} toast={toast} byName={byName}/>}
     {ready&&!KID&&type==="tlist"&&<TeacherListReport key={wsOn?"ws":"aat"} teachers={wsOn?wsTeachers:isHead||area==="all"?TCH:(TCH||[]).filter(x=>x.area===area)} lockArea={wsOn?null:isHead&&headArea!=="genel"?headArea:null} lang={lang} toast={toast} byName={byName}/>}
-    {ready&&!KID&&type==="analiz"&&<GeneralAnalysis key={who+area+(wsOn?"~ws":"")} initWho={who} students={aS} teachers={aT} schedule={aSch} allSchedule={SCH} allTeachers={TCH} docScope={docScope0} teachScope={teachScope} headArea={headArea} noEvals={!!registrar} lang={lang} toast={toast} byName={byName}/>}
+    {ready&&!KID&&type==="analiz"&&<GeneralAnalysis key={who+area+(wsOn?"~ws":"")} initWho={who} students={aS} teachers={aT} schedule={aSch} allSchedule={SCH} allTeachers={TCH} docScope={docScope0} teachScope={teachScope} headArea={eHead} noEvals={!!registrar} lang={lang} toast={toast} byName={byName}/>}
     {ready&&KID&&type==="devam"&&<><KidAcademyReport lang={lang} toast={toast} lockArea={kidOnly?headArea:undefined} scope={kidOnly?kidScope:undefined}/>
       <details data-rep-leaves="1" style={{marginTop:12}}><summary style={{cursor:"pointer",fontWeight:800,color:"var(--text)",padding:"10px 0"}}>🏷 {W2("Destûrên zarokan","Children's leave")}</summary>
         <LeavesPanel readOnly kid students={[]} area={kidOnly?headArea:""} all={!kidOnly} lang={lang} toast={toast}/></details></>}
