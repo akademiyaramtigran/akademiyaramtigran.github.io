@@ -8234,7 +8234,17 @@ function HeadMessagesPanel({user,inbox,sent,students,teachers,lang,t,toast}){
 /* ─── REGISTRAR PANEL (Karûbarên Xwendekaran — serlêdanên tomarkirinê) ──── */
 // Print penceresi (rapor/başvuru PDF'i — yazdır → PDF olarak kaydet)
 function esc(x){ return String(x==null?"":x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+// Yazdırma (PDF) ortak düzeltmesi: başlık (öğrenci / ders adı) ile tablosu aynı sayfada kalır (≤28 satırlık tablo bölünmez; uzunlarda başlık tabloyla birlikte başlar),
+// satırlar ortadan bölünmez, tablo başlığı her sayfada tekrarlanır. Tüm rapor pencereleri bu işlevden geçer.
+function printFix(html){
+  const inj='<style>@media print{h1,h2,h3,h4{break-after:avoid;page-break-after:avoid}tr{break-inside:avoid;page-break-inside:avoid}thead{display:table-header-group}}</style>'
+    +'<script>document.addEventListener("DOMContentLoaded",function(){try{document.querySelectorAll("table").forEach(function(t){var p=t.previousElementSibling;if(!p||p.tagName==="TABLE"||p.tagName==="SCRIPT"||p.tagName==="STYLE")return;'
+    +'if(t.rows.length>28){p.style.breakAfter="avoid";p.style.pageBreakAfter="avoid";return;}'
+    +'var d=document.createElement("div");d.style.breakInside="avoid";d.style.pageBreakInside="avoid";t.parentNode.insertBefore(d,p);d.appendChild(p);d.appendChild(t);});}catch(e){}});</'+'script>';
+  const i=String(html).indexOf("</head>"); return i<0?inj+html:html.slice(0,i)+inj+html.slice(i);
+}
 function openPrintHtml(html){
+  html=printFix(html);
   var w=window.open('','_blank');
   if(w){ w.document.open(); w.document.write(html); w.document.close(); return; }
   try{
@@ -13123,8 +13133,8 @@ function AdminReportCenter({students,allStudents,teachers,schedule,allSchedule,a
     {ready&&!KID&&type==="devam"&&who==="student"&&<StudentAttendanceReport key={area+(wsOn?"~ws":"")+from+to} students={aS} schedule={aSch} allSchedule={SCH} teachers={aT} allTeachers={TCH} docScope={docScope0} headArea={eHead} from={from} to={to} lang={lang} toast={toast} byName={byName}/>}
     {ready&&!KID&&type==="devam"&&who==="teacher"&&<TeacherAttendanceReport key={area+(wsOn?"~ws":"")+from+to} noRange canFix fixCtx={{students:aS,user}} teachers={aT} schedule={aSch} allTeachers={TCH} fromP={from} toP={to} lang={lang} toast={toast}/>}
     {ready&&!KID&&type==="eval"&&<EvalCombinedReport key={who+area+(wsOn?"~ws":"")+from+to} who={who} fromP={from} toP={to} students={aS} teachers={aT} allTeachers={TCH} teachScope={teachScope} headArea={eHead} lang={lang} toast={toast} byName={byName}/>}
-    {ready&&!KID&&type==="list"&&<StudentListReport key={wsOn?"ws":"aat"} students={wsOn?aS:headArea==="genel"?(allStudents||students):isHead||area==="all"?students:aS} lockArea={isHead&&headArea!=="genel"?headArea:null} exWs={headArea==="genel"} onlyWs={wsOn} lang={lang} toast={toast} byName={byName}/>}
-    {ready&&!KID&&type==="tlist"&&<TeacherListReport key={wsOn?"ws":"aat"} teachers={wsOn?wsTeachers:isHead||area==="all"?TCH:(TCH||[]).filter(x=>x.area===area)} lockArea={wsOn?null:isHead&&headArea!=="genel"?headArea:null} lang={lang} toast={toast} byName={byName}/>}
+    {ready&&!KID&&type==="list"&&<StudentListReport key={(wsOn?"ws":"aat")+area} students={wsOn?aS:genAll?aS:headArea==="genel"?(allStudents||students):isHead||area==="all"?students:aS} lockArea={isHead&&headArea!=="genel"?headArea:null} exWs={headArea==="genel"} onlyWs={wsOn} lang={lang} toast={toast} byName={byName}/>}
+    {ready&&!KID&&type==="tlist"&&<TeacherListReport key={(wsOn?"ws":"aat")+area} teachers={wsOn?wsTeachers:genAll?(TCH||[]).filter(x=>area==="all"||x.area===area):isHead||area==="all"?TCH:(TCH||[]).filter(x=>x.area===area)} lockArea={wsOn?null:isHead&&headArea!=="genel"?headArea:null} lang={lang} toast={toast} byName={byName}/>}
     {ready&&!KID&&type==="analiz"&&<GeneralAnalysis key={who+area+(wsOn?"~ws":"")} initWho={who} students={aS} teachers={aT} schedule={aSch} allSchedule={SCH} allTeachers={TCH} docScope={docScope0} teachScope={teachScope} headArea={eHead} noEvals={!!registrar} lang={lang} toast={toast} byName={byName}/>}
     {ready&&KID&&type==="devam"&&<><KidAcademyReport lang={lang} toast={toast} lockArea={kidOnly?headArea:undefined} scope={kidOnly?kidScope:undefined}/>
       <details data-rep-leaves="1" style={{marginTop:12}}><summary style={{cursor:"pointer",fontWeight:800,color:"var(--text)",padding:"10px 0"}}>🏷 {W2("Destûrên zarokan","Children's leave")}</summary>
@@ -14429,6 +14439,7 @@ function wkOfDate(ds){ const p=String(ds||"").split("-").map(Number); if(p.lengt
 // Öğrenci / öğretmen / ders / sınıf karneleri: seçilen ay ya da dönemde devam % + değerlendirme ortalaması (1–10),
 // bir önceki ay/dönemle karşılaştırma (📈 ➖ 📉), 6 aylık grafik, son notlar, PDF (yazdır → PDF olarak kaydet).
 function openPrintHTML(html){
+  html=printFix(html);
   const w=window.open("","_blank");
   if(w){ w.document.open(); w.document.write(html); w.document.close(); return; }
   try{ const u=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"})); const a=document.createElement("a"); a.href=u; a.download="analiz.html"; a.click(); setTimeout(()=>URL.revokeObjectURL(u),60000); }catch(_){}
