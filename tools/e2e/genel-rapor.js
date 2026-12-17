@@ -70,6 +70,17 @@ async function routes(ctx) {
   ok('Değerlendirme raporu açılır (tüm alanlar)', (await p.locator('[data-rw-area]').count()) === 1 && errs.length === 0, errs.slice(0, 2).join('|'));
   await clk('[data-rw-type="analiz"]'); await clk('[data-rw-who="student"]');
   ok('Genel analiz raporu açılır; her iki alandan öğrenci', (await p.evaluate(() => document.body.innerText)).includes('Rojîn') && (await p.evaluate(() => document.body.innerText)).includes('Jîyan'));
+  await clk('[data-rw-sect="lists"]');
+  ok('Listeler: Lîsteya xwendekaran + mamosteyan (genel sorumlu)', (await p.evaluate(() => [...document.querySelectorAll('[data-rw-type]')].map(e => e.dataset.rwType).join(','))) === 'list,tlist');
+  await clk('[data-rw-type="list"]');
+  const ls1 = await p.evaluate(() => document.body.innerText);
+  ok('Öğrenci listesi: tüm alanlar (Rojîn tiyatro + Jîyan müzik)', ls1.includes('Rojîn') && ls1.includes('Jîyan'));
+  await clk('[data-rw-type="tlist"]');
+  const ls2 = await p.evaluate(() => document.body.innerText);
+  ok('Öğretmen listesi: tüm alanların öğretmenleri (Şano + Piyano)', ls2.includes('Mamoste Şano') && ls2.includes('Mamoste Piyano'));
+  await sel('[data-rw-area]', 'muzik');
+  const ls3 = await p.evaluate(() => document.body.innerText);
+  ok('Alan seçilince öğretmen listesi süzülür (yalnız müzik)', ls3.includes('Mamoste Piyano') && !ls3.includes('Mamoste Şano'));
   ok('Sayfa hatası yok', errs.length === 0, errs.slice(0, 3).join(' | '));
   console.log(out.join('\n')); await b.close(); process.exit(out.some(l => l.startsWith('❌')) ? 1 : 0);
 })().catch(e => { console.error('E2E HATA', e); process.exit(1); });
