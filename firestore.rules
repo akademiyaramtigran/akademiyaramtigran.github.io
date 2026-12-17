@@ -897,7 +897,13 @@ service cloud.firestore {
     // Veli ↔ akademi mesajları
     match /kidMessages/{id} {
       allow read: if kidRead() || (isGuardian() && resource.data.guardianNo == prefix());
-      allow create: if kidStaff()
+      // Çocuk öğretmeni veliye yalnız KENDİ adıyla ('staff', byNo = kendisi) ve sınırlı alanlarla yazar; yönetici / öğrenci işleri serbest
+      allow create: if isRegistrar()
+        || (kidStaff()
+            && request.resource.data.keys().hasOnly(['guardianNo','guardianName','kidId','kidName','text','from','by','byNo','read','createdAt'])
+            && request.resource.data.from == 'staff' && request.resource.data.get('byNo', '') == prefix()
+            && request.resource.data.guardianNo is string
+            && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000)
         // Çocuk akademisi bölüm sorumlusu veliye cevap yazar (kendi adıyla, kayıtlı veliye)
         || (kidMgr()
             && request.resource.data.keys().hasOnly(['guardianNo','guardianName','text','from','by','byNo','read','createdAt'])
@@ -910,8 +916,8 @@ service cloud.firestore {
             && request.resource.data.get('toTeacherNo', '') is string && request.resource.data.get('toName', '') is string
             && request.resource.data.from == 'guardian'
             && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000);
-      allow update: if kidStaff()
-        || (kidMgr() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']));
+      allow update: if isRegistrar()
+        || ((kidStaff() || kidMgr()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']));
       allow delete: if isRegistrar();
     }
 
