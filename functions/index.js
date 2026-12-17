@@ -101,9 +101,9 @@ exports.aatUser = onCall(async (req) => {
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 
 const TX = {
-  ku: { msg: "💬 Peyama nû", ann: "📢 Ragihandin", post: "📝 Ji sinifê", in: "🟢 {0} ket dersê", out: "🏠 {0} hate teslîmkirin", end: "🔔 Dersa {0} qediya — dikarin wî/wê bistînin", absent: "⚠ {0} îro nehat dersê", kidmsg: "💬 Peyam ji akademiyê", gmsg: "💬 Peyama dêûbavan" },
-  tr: { msg: "💬 Yeni mesaj", ann: "📢 Duyuru", post: "📝 Sınıftan yeni", in: "🟢 {0} derse girdi", out: "🏠 {0} teslim edildi", end: "🔔 {0} dersi bitti — teslim alabilirsiniz", absent: "⚠ {0} bugün derse gelmedi", kidmsg: "💬 Akademiden mesaj", gmsg: "💬 Veli mesajı" },
-  en: { msg: "💬 New message", ann: "📢 Announcement", post: "📝 New from class", in: "🟢 {0} arrived at class", out: "🏠 {0} was picked up", end: "🔔 {0}'s lesson has ended — ready for pickup", absent: "⚠ {0} did not come to class today", kidmsg: "💬 Message from the academy", gmsg: "💬 Parent message" }
+  ku: { cancel: "🚫 Dersa {0} hate betal kirin", msg: "💬 Peyama nû", ann: "📢 Ragihandin", post: "📝 Ji sinifê", in: "🟢 {0} ket dersê", out: "🏠 {0} hate teslîmkirin", end: "🔔 Dersa {0} qediya — dikarin wî/wê bistînin", absent: "⚠ {0} îro nehat dersê", kidmsg: "💬 Peyam ji akademiyê", gmsg: "💬 Peyama dêûbavan" },
+  tr: { cancel: "🚫 {0} dersi iptal edildi", msg: "💬 Yeni mesaj", ann: "📢 Duyuru", post: "📝 Sınıftan yeni", in: "🟢 {0} derse girdi", out: "🏠 {0} teslim edildi", end: "🔔 {0} dersi bitti — teslim alabilirsiniz", absent: "⚠ {0} bugün derse gelmedi", kidmsg: "💬 Akademiden mesaj", gmsg: "💬 Veli mesajı" },
+  en: { cancel: "🚫 {0} is cancelled", msg: "💬 New message", ann: "📢 Announcement", post: "📝 New from class", in: "🟢 {0} arrived at class", out: "🏠 {0} was picked up", end: "🔔 {0}'s lesson has ended — ready for pickup", absent: "⚠ {0} did not come to class today", kidmsg: "💬 Message from the academy", gmsg: "💬 Parent message" }
 };
 const tx = (lang, k, a) => { const d = TX[lang] || TX.ku; return String(d[k] || TX.ku[k]).replace("{0}", a == null ? "" : a); };
 const cut = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
@@ -462,12 +462,26 @@ exports.studentAttSync = onDocumentWritten("attendance/{id}", async (ev) => {
   const after = ev.data && ev.data.after && ev.data.after.exists ? ev.data.after.data() : null;
   const before = ev.data && ev.data.before && ev.data.before.exists ? ev.data.before.data() : null;
   const id = ev.params.id, db = admin.firestore();
-  const k = DV.lessonKey(id, after);
+  let k = DV.lessonKey(id, after);
+  // "Ders yapılmadı" işareti records alanı olmadan da yazılabilir (sorumlu bölümün programından işaretlerse): kimlik yine {dersId}-{tarih}'ten çıkarılır
+  if (!k && after.teacherAbsent) { const mm = /^(.+)-(\d{4}-\d{2}-\d{2})$/.exec(String(id)); if (mm) k = { lessonId: String(after.lessonId != null ? after.lessonId : mm[1]), date: String(after.date || mm[2]) }; }
   if (!k) return;
   // "Ders yapılmadı": bu derse ait öğrenci kayıtları kaldırılır
   if (after.teacherAbsent) {
     const sn = await db.collection("studentAtt").where("lessonId", "==", k.lessonId).where("date", "==", k.date).get();
     const b = db.batch(); sn.docs.forEach(d => b.delete(d.ref)); if (!sn.empty) await b.commit();
+    // Bölüm / genel sorumlu (ya da yönetici) dersi AYNI GÜN "yapılmadı" diye kaydederse sınıfın öğrencilerine "ders iptal" bildirimi;
+    // sonradan (başka gün) yapılan düzeltmede bildirim gitmez. Yalnız işaretin ilk konduğu yazımda (before'da yoktu) gönderilir.
+    try {
+      if (!(before && before.teacherAbsent) && after.absenceByRole === "head" && k.date === DV.istToday() && after.classId) {
+        const c = await db.collection("classes").doc(String(after.classId)).get();
+        const nos = c.exists ? (c.get("studentNos") || []) : [];
+        if (nos.length) {
+          const docs = (await tokens("aat", "no", nos)).filter(d => d.get("role") === "student");
+          if (docs.length) await push(docs, l => ({ title: tx(l, "cancel", after.lessonName || ""), body: cut(after.absenceNote || "", 120) }), "/app/", "aat-cancel-" + id);
+        }
+      }
+    } catch (e) { console.warn("cancel notify", e && e.message); }
     return;
   }
   const idx = await stuIndex(Object.keys(after.records));
