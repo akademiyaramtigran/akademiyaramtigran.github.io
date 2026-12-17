@@ -12235,7 +12235,7 @@ function AdminScheduleTab({schedule, teachers, students, fixStudents, lang, t, t
         if(remove) await window.__FB.setDoc(ref,{lessonFire:String(ls.fireId||ls.id),date,teacherAbsent:false,absenceKind:null,absenceNote:null,absenceBy:by,updatedAt:window.__FB.serverTimestamp()},{merge:true});
         else await window.__FB.setDoc(ref,
           {lessonId:ls.id,lessonFire:String(ls.fireId||ls.id),lessonName:ls.name,area:ls.area,classId:ls.classId||null,teacherName:ls.teacherName||null,date,
-           teacherAbsent:true,absenceKind:kind,absenceNote:String(note||"").trim().slice(0,300),absenceBy:by,updatedAt:window.__FB.serverTimestamp()},{merge:true});
+           teacherAbsent:true,absenceKind:kind,absenceNote:String(note||"").trim().slice(0,300),absenceBy:by,absenceByRole:(["head","admin"].includes(window.__AAT_ROLE)?"head":"teacher"),updatedAt:window.__FB.serverTimestamp()},{merge:true});
       }
       toast(remove?"↩ "+(lang==="en"?"Mark removed":K("Nîşan hate rakirin")):"🚫 "+(lang==="en"?"Recorded: lesson not held":K("Hate tomarkirin: ders nehat kirin")));
       setAbsFor(null);
@@ -13243,6 +13243,9 @@ function StudentAttendanceReport({students,schedule,allSchedule,teachers,allTeac
   const docs=AC.docs.filter(d=>d.date>=from&&d.date<=to&&(!docScope||docScope.has(String(d.lessonId)))&&tf.docOk(d));   // yalnız kesinleşmiş dersler, izinler uygulanmış
   const pctOf=x=>{ const n=x.on+x.late+x.off; return n?Math.round((x.on+x.late)/n*100):null; };
   const col=v=>v==null?"var(--text2)":pctColor(v);
+  // Ders işlenmedi (öğretmen/sorumlu "ders yapılmadı" kaydı): raporda tarihiyle gösterilir; devam yüzdesine girmez
+  const notHeldU=(()=>{ const seen=new Set(); return (att||[]).filter(d=>d.teacherAbsent&&d.date&&d.date>=from&&d.date<=to&&tf.docOk(d)&&(!schedule||docScope||schedule.some(l=>String(l.id)===String(d.lessonId)))
+    &&!seen.has(String(d.lessonId)+"-"+d.date)&&(seen.add(String(d.lessonId)+"-"+d.date),true)); })();
   // Derse göre
   const lessons=(()=>{ const m=new Map();
     // Aynı dersin birden çok program kaydı (dosyadan yüklemede gün/saat başına ayrı kayıt) tek satırda toplanır:
@@ -13254,13 +13257,16 @@ function StudentAttendanceReport({students,schedule,allSchedule,teachers,allTeac
       Object.entries(d.records).forEach(([sid,v])=>{ const st=stById.get(String(sid)); if(!st||!s[v]) return; s[v].push(st.name); x[v]++;
         if(x.who[v]){ const e=x.who[v].get(String(st.id))||{st,n:0}; e.n++; x.who[v].set(String(st.id),e); } });
       if(s.on.length+s.late.length+s.off.length+s.leave.length){ x.sess.push(s); m.set(k,x); } });
+    notHeldU.forEach(d=>{ let k=String(d.lessonId); const ls=lsById.get(k); const gk=gkOf(ls); if(gk){ if(!canon.has(gk)) canon.set(gk,k); k=canon.get(gk); }
+      const x=m.get(k)||{k,name:(ls&&ls.name)||d.lessonName||k,teacher:(ls&&(ls.teacherName||ls.guestTeacher))||d.teacherName||"",classId:(ls&&ls.classId)||d.classId||"",on:0,late:0,off:0,leave:0,sess:[],who:{off:new Map(),late:new Map(),leave:new Map()}};
+      x.nh=(x.nh||0)+1; x.sess.push({date:d.date,nh:true,on:[],late:[],off:[],leave:[]}); m.set(k,x); });
     return [...m.values()].map(x=>({...x,pct:pctOf(x),sess:x.sess.sort((a,b)=>b.date.localeCompare(a.date))})).sort((a,b)=>(b.pct==null?-1:b.pct)-(a.pct==null?-1:a.pct)||a.name.localeCompare(b.name)); })();
   // Kaydı olup bu raporda SAYILMAYAN yoklamalar ve nedeni (rapor ile öğrenci ekranı arasındaki farkı görünür kılar)
   const skipped=(att||[]).filter(d=>d.date&&d.date>=from&&d.date<=to&&d.records&&Object.keys(d.records).length).map(d=>{
     const lid=String(d.lessonId), ls=lsById.get(lid); let why="";
     // Raporun ders programında olmayan (başka bölümün) dersleri "sayılmadı" listesine girmez: bu rapor onları hiç kapsamaz
     if(schedule&&!docScope&&!schedule.some(l=>String(l.id)===lid)) return null;
-    if(d.teacherAbsent) why=W2("Ders nehat kirin (mamoste tunebû)","Lesson not held (teacher absent)");
+    if(d.teacherAbsent) return null;   // "ders işlenmedi" artık ders/öğrenci satırlarında tarihiyle gösterilir
     else if(!dvClosed(d)) why=W2("Ders nehatiye girtin — mamoste “Dersê biqedîne” bike (hîn nayê hesibandin)","Lesson not closed — the teacher must press “End lesson” (not counted yet)");
     else if(!tf.docOk(d)) return null;   // seçilen öğretmen / ders / rapor kapsamı dışı: bilerek sayılmaz, uyarı gerekmez
     else if(!Object.entries(d.records).some(([sid,v])=>stById.get(String(sid))&&["on","late","off","leave"].includes(v))) why=W2("Xwendekarên di vê yoklamayê de ne di lîsteya vê raporê de ne (beşeke din / atolye)","The students in this record are not in this report's student list (other department / workshop)");
@@ -13289,7 +13295,10 @@ function StudentAttendanceReport({students,schedule,allSchedule,teachers,allTeac
     .sort((a,b)=>trCmp(a.s.name,b.s.name));   // alfabetik (arama kutusuyla birlikte)
   const leavesOf=s=>(leaves||[]).filter(l=>!l.kid&&String(l.studentNo)===String(s.no)&&!(l.to<from||l.from>to));
   const leaveTxt=s=>leavesOf(s).map(l=>(l.reason||"")+" ("+fmtDateTx(l.from)+(l.to&&l.to!==l.from?" – "+fmtDateTx(l.to):"")+((l.lessonNames||[]).length?" · "+l.lessonNames.join(", "):"")+")").join("; ");
-  const detRows=s=>studentLessonRows(docs,String(s.id),s.no,lsById,leaves);
+  const rosterC=new Map(); const inRoster=(ls,sid)=>{ const k=String(ls.id); if(!rosterC.has(k)) rosterC.set(k,new Set(lessonRoster(ls,students,clsDocs).map(x=>String(x.id)))); return rosterC.get(k).has(String(sid)); };
+  const detRows=s=>{ const base=studentLessonRows(docs,String(s.id),s.no,lsById,leaves);
+    const nh=notHeldU.filter(d=>{ const ls=lsById.get(String(d.lessonId)); return ls&&inRoster(ls,s.id); }).map(d=>{ const ls=lsById.get(String(d.lessonId)); return {date:d.date,lesson:ls.name||d.lessonName||String(d.lessonId),teacher:ls.teacherName||ls.guestTeacher||d.teacherName||"",st:"nh",reason:""}; });
+    return nh.length?[...base,...nh].sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(a.lesson).localeCompare(String(b.lesson))):base; };
   const rated=rows.filter(r=>r.st.totalLessons>0);
   const avg=rated.length?Math.round(rated.reduce((a,r)=>a+r.st.att,0)/rated.length):null;
   const risk=rated.filter(r=>r.st.att<70).length;
@@ -13351,11 +13360,11 @@ function StudentAttendanceReport({students,schedule,allSchedule,teachers,allTeac
         return(<div key={x.k} data-rw-lesson={x.k} style={{background:"var(--surface)",border:"1px solid var(--border2)",borderRadius:12,marginBottom:8}}>
           <button type="button" onClick={()=>setOpenL(op?null:x.k)} style={{width:"100%",display:"flex",alignItems:"center",gap:10,padding:"10px 12px",background:"none",border:"none",cursor:"pointer",textAlign:"left",color:"var(--text)"}}>
             <span style={{flex:1,minWidth:0}}><span style={{display:"block",fontSize:14,fontWeight:700}}>{op?"▾":"▸"} {x.name}</span>
-              <span style={{fontSize:11.5,color:"var(--text2)"}}>{x.teacher?"👩‍🏫 "+x.teacher+" · ":""}{cd?classLabel(cd,lang)+" · ":""}{x.sess.length} {W2("car","sessions")} · ✓ {x.on} · ⏱ {x.late} · ✗ {x.off}{x.leave?" · 🏷 "+x.leave:""}</span></span>
+              <span style={{fontSize:11.5,color:"var(--text2)"}}>{x.teacher?"👩‍🏫 "+x.teacher+" · ":""}{cd?classLabel(cd,lang)+" · ":""}{x.sess.length} {W2("car","sessions")} · ✓ {x.on} · ⏱ {x.late} · ✗ {x.off}{x.leave?" · 🏷 "+x.leave:""}{x.nh?" · 🚫 "+x.nh:""}</span></span>
             <span className="c-pct" style={{fontSize:17,fontWeight:800,color:col(x.pct)}}>{x.pct==null?"—":x.pct+"%"}</span>
           </button>
           {op&&<div style={{padding:"0 12px 10px"}}>{x.sess.map((s,si)=>(<div key={s.date+"-"+si} data-rw-session={s.date} style={{fontSize:12.5,padding:"6px 0",borderTop:"1px solid var(--border2)",color:"var(--text)"}}>
-            <b>{fmtDateTx(s.date)}</b> · {s.on.length+s.late.length}/{s.on.length+s.late.length+s.off.length}
+            <b>{fmtDateTx(s.date)}</b> · {s.nh?<span data-rw-nh={s.date} style={{color:"#6b7280",fontWeight:700}}>🚫 {W2("Ders nehat kirin","Lesson not held")}</span>:<>{s.on.length+s.late.length}/{s.on.length+s.late.length+s.off.length}</>}
             {s.off.length>0&&<div style={{color:"#b42318"}}>✗ {s.off.join(", ")}</div>}
             {s.late.length>0&&<div style={{color:"#b45309"}}>⏱ {s.late.join(", ")}</div>}
             {s.leave.length>0&&<div style={{color:"#185FA5"}}>🏷 {s.leave.join(", ")}</div>}
@@ -13434,7 +13443,7 @@ function AttendanceFixModal({ls,date,students,user,lang,toast,onClose}){
   async function notHeld(){
     if(busy) return; setBusy(true);
     try{ await F.setDoc(F.doc(F.db,"attendance",docId),{...meta,lessonFire:String(ls.fireId||ls.id),area:ls.area||"",...(prev?{}:{records:{}}),teacherAbsent:true,absenceKind:absKind,absenceNote:absNote.trim()||null,
-        absenceBy:(user&&user.name)||"",updatedAt:F.serverTimestamp()},{merge:true});
+        absenceBy:(user&&user.name)||"",absenceByRole:(["head","admin"].includes(window.__AAT_ROLE)?"head":"teacher"),updatedAt:F.serverTimestamp()},{merge:true});
       toast("✅ "+W2("Wek “ders nehat kirin” hate nîşankirin","Marked as not held")); onClose(true);
     }catch(e){ toast("❌ "+((e&&e.code)||e)); }
     setBusy(false);
@@ -14892,7 +14901,7 @@ function EvalCombinedReport({who,students,teachers,allTeachers,lang,toast,headAr
 const evalShortDate=d=>{ const p=String(d||"").split("-").map(Number); if(p.length<3||!p[0]) return String(d||""); const M=calMonths(); return p[2]+" "+String(M[p[1]-1]||"").slice(0,3)+" "+p[0]; };
 // ── Öğrenci ayrıntısı (rapor): GERÇEK haftalık devam grafiği + son dersler + öğretmen değerlendirmeleri ──
 // ── Rapor ayrıntıları: öğrencinin hangi dersine nasıl katıldığı (+ izin nedeni) ve değerlendirme cevapları ──
-const ATT_ST={on:["✅","Beşdar bû","Present","#15803d"],late:["⏱","Dereng","Late","#b45309"],off:["❌","Nehat","Absent","#b42318"],leave:["🏷","Destûrî","Excused","#185FA5"]};
+const ATT_ST={nh:["🚫","Ders nehat kirin","Lesson not held","#6b7280"],on:["✅","Beşdar bû","Present","#15803d"],late:["⏱","Dereng","Late","#b45309"],off:["❌","Nehat","Absent","#b42318"],leave:["🏷","Destûrî","Excused","#185FA5"]};
 const attStTx=(v,lang)=>{ const x=ATT_ST[v]; return x?(lang==="en"?x[2]:K(x[1])):""; };
 function leaveReasonFor(leaves,stuNo,date,lessonId){
   const l=(leaves||[]).find(l=>!l.kid&&String(l.studentNo)===String(stuNo)&&l.from<=date&&l.to>=date&&(!(l.lessonIds||[]).length||(l.lessonIds||[]).map(String).includes(String(lessonId))));

@@ -55,6 +55,8 @@ async function routes(ctx) {
   await putAtt('12-b', '12', 'A1', 'tiyatro', day(6), { '101': 'on', '102': 'off' });
   await putAtt('13-a', '13', 'G1', 'genel', day(12), { '101': 'on', '103': 'off' });
   await putAtt('14-a', '14', '', 'muzik', day(11), { '103': 'on' });
+  // Şano 1: day(3) günü "ders işlenmedi" (öğretmen yok) — raporda tarihiyle görünür, yüzdeye girmez, alttaki "sayılmadı" kutusunda yer almaz
+  await fetch(`${FS}/attendance/11-${day(3)}`, { method: 'PATCH', headers: H, body: JSON.stringify({ fields: { lessonId: { stringValue: '11' }, classId: { stringValue: 'A1' }, area: { stringValue: 'tiyatro' }, date: { stringValue: day(3) }, teacherAbsent: { booleanValue: true }, records: { mapValue: { fields: {} } } } }) }).then(r => { if (!r.ok) throw new Error('nh ' + r.status); });
   // Genel değer kodlayıcı (iç içe nesne/dizi)
   const enc = v => v === null ? { nullValue: null } : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }) : typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } } : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } } : { stringValue: String(v) };
   const putO = (path, o) => fetch(`${FS}/${path}`, { method: 'PATCH', headers: H, body: JSON.stringify({ fields: enc(o).mapValue.fields }) }).then(r => { if (!r.ok) throw new Error('seed ' + path + ' ' + r.status); });
@@ -97,10 +99,14 @@ async function routes(ctx) {
   const gL = await lessonPct();
   ok('Derse göre: Şano 1 %50 (Rojîn 0/2 + Baran 2/2), Şan %50, Dîroka Hunerê %100 (yalnız bölüm öğrencisi), müzik dersi yok', gL['11'] === '50%' && gL['12'] === '50%' && gL['13'] === '100%' && !gL['14'], JSON.stringify(gL));
   ok('Yoklaması girilmemiş dersler raporda görünür (bu hafta yoklaması olmayan oturumlar)', (await p.locator('[data-rw-noentry]').count()) === 1 && (await p.locator('[data-rw-noent]').count()) > 0 && !(await txt('[data-rw-noentry]')).includes('Piyano'), await txt('[data-rw-noentry] summary'));
+  await clk('[data-rw-lesson="11"] button');
+  ok('Ders işlenmedi: Şano 1 kartında tarihiyle "Ders nehat kirin" satırı (yüzde %50 aynı); sayılmadı kutusunda yok', (await p.locator('[data-rw-lesson="11"] [data-rw-nh="' + day(3) + '"]').count()) === 1 && (await p.locator('[data-rw-lesson="11"] .c-pct').first().innerText()).trim() === '50%' && (await p.locator('[data-rw-skip*="' + day(3) + '"]').count()) === 0, await txt('[data-rw-lesson="11"]'));
+  await clk('[data-rw-lesson="11"] button');
   ok('Derse göre: en çok katılan ders en üstte', (await lessonOrder()).startsWith('13'), await lessonOrder());
   await clk('[data-rw-lesson="11"] button');
   const ses = await p.evaluate(() => [...document.querySelectorAll('[data-rw-lesson="11"] [data-rw-session]')].map(e => e.innerText.replace(/\n/g, ' ')));
-  ok('Ders açılınca tarihli oturumlar: kim geldi / kim gelmedi', ses.length === 2 && ses.every(x => x.includes('✗ Rojîn Aram') && x.includes('✓ Baran Şêx')), JSON.stringify(ses));
+  const ses2 = ses.filter(x => !x.includes('🚫'));
+  ok('Ders açılınca tarihli oturumlar: kim geldi / kim gelmedi (+ 1 "ders işlenmedi" satırı)', ses.length === 3 && ses2.length === 2 && ses2.every(x => x.includes('✗ Rojîn Aram') && x.includes('✓ Baran Şêx')), JSON.stringify(ses));
   // Öğrencilere göre
   await clk('[data-rw-view="student"]');
   ok('Tüm dersler: Rojîn 3/5 = %60', (await pct('20202601')).startsWith('60'), await pct('20202601'));
