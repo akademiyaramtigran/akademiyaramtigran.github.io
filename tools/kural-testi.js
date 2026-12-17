@@ -354,6 +354,15 @@ const { ref, uploadString, uploadBytes, getBytes, listAll } = require('firebase/
   await t('Öğrenci başka bölümün toplu mesajlarını SORGULAYAMAZ', getDocs(query(collection(student, 'messages'), where('recipientGroup', 'in', ['allStudents', 'all', 'area_muzik']))), false);
   await t('Öğrenci öğretmenlere yönelik toplu mesajı okuyamaz', getDoc(doc(student, 'messages/M5')), false);
   await t('Öğrenci tüm mesajları listeleyemez', getDocs(collection(student, 'messages')), false);
+  { const tc = as('11202601@ogretmen.aat');
+    const tm = (o = {}) => ({ fromType: 'teacher', fromId: 'T2', senderId: 'T2', from: 'Mamoste', recipientNo: '10202601', recipientGroup: null, subject: 's', body: 'b', ...o });
+    await t('Öğretmen KENDİ adına öğrenciye mesaj yazar', addDoc(collection(tc, 'messages'), tm()), true);
+    await t('Öğretmen YÖNETİCİ adına mesaj yazamaz', addDoc(collection(tc, 'messages'), tm({ fromType: 'admin', senderId: 'admin', fromId: 'T1' })), false);
+    await t('Öğretmen BAŞKA öğretmen adına (fromId) yazamaz', addDoc(collection(tc, 'messages'), tm({ fromId: 'T1', senderId: 'T1' })), false);
+    await t('Öğretmen sahte senderId ile yazamaz', addDoc(collection(tc, 'messages'), tm({ senderId: 'admin' })), false);
+    await t('Öğretmen tüm öğrencilere GRUP mesajı gönderemez', addDoc(collection(tc, 'messages'), tm({ recipientGroup: 'allStudents', recipientNo: null })), false);
+    await t('Öğretmen fromType="student" sahteciliği yapamaz', addDoc(collection(tc, 'messages'), tm({ fromType: 'student' })), false);
+    await t('Öğretmen aşırı uzun mesaj yazamaz', addDoc(collection(tc, 'messages'), tm({ body: 'x'.repeat(6000) })), false); }
   await t('Öğrenci yönetime geri bildirim gönderir', addDoc(collection(student, 'messages'), { fromType: 'student', fromNo: '10202601', toRole: 'admin', subject: 's', body: 'b' }), true);
   await t('Öğrenci İSİMSİZ geri bildirim gönderir', addDoc(collection(student, 'messages'), { fromType: 'student', anonymous: true, fromId: null, toRole: 'admin', subject: 's', body: 'b' }), true);
   await t('Öğrenci numarasız + isimsiz OLMAYAN mesaj gönderemez (sahte ad)', addDoc(collection(student, 'messages'), { fromType: 'student', from: 'Başka Öğrenci', toRole: 'admin', subject: 's', body: 'b' }), false);
@@ -376,6 +385,9 @@ const { ref, uploadString, uploadBytes, getBytes, listAll } = require('firebase/
   await t('Storage: basın haber medyası yükler', uploadString(ref(st('99202601@ogretmen.aat'), 'news/x.png'), png, 'data_url'), true);
   await t('Storage: basın HTML dosyası yükleyemez', uploadString(ref(st('99202601@ogretmen.aat'), 'news/x.html'), 'data:text/html;base64,PHNjcmlwdD4=', 'data_url'), false);
   await t('Storage: basın SVG yükleyemez', uploadString(ref(st('99202601@ogretmen.aat'), 'news/x.svg'), 'data:image/svg+xml;base64,PHN2Zz4=', 'data_url'), false);
+  await t('Storage: basın parametreli SVG (charset) yükleyemez', uploadString(ref(st('99202601@ogretmen.aat'), 'news/y.svg'), '<svg/>', 'raw', { contentType: 'image/svg+xml; charset=utf-8' }), false);
+  await t('Storage: girişsiz başvuruya SVG yükleyemez (parametreli de)', uploadString(ref(env.unauthenticatedContext().storage(), 'applications/z.svg'), '<svg/>', 'raw', { contentType: 'Image/SVG+xml;charset=UTF-8' }), false);
+  await t('Storage: girişsiz başvuruya HTML yükleyemez', uploadString(ref(env.unauthenticatedContext().storage(), 'applications/z.html'), '<script>', 'raw', { contentType: 'text/html' }), false);
   await t('Storage: öğrenci profil fotoğrafı yükler', uploadString(ref(st('10202601@ogrenci.aat'), 'photos/students/S1.jpg'), png, 'data_url'), true);
   await t('Storage: öğrenci BAŞKASININ fotoğrafını yükleyemez', uploadString(ref(st('10202601@ogrenci.aat'), 'photos/students/S2.jpg'), png, 'data_url'), false);
   await t('Storage: basın Zarok haber görseli yükler', uploadString(ref(st('99202601@ogretmen.aat'), 'kid-news/a.png'), png, 'data_url'), true);
@@ -764,7 +776,7 @@ const { ref, uploadString, uploadBytes, getBytes, listAll } = require('firebase/
   await t('B.sorumlusu (öğretmen olarak): öğrenci değerlendirmesi (t2s) doldurur', setDoc(doc(head, 'evalResponses/HF1_2026-11-02_96202601_10202601'), { formId: 'HF1', period: '2026-11-02', raterNo: '96202601', raterRole: 'head', targetNo: '10202601', targetName: 'N', area: 'tiyatro', classId: '', academy: 'aat', direction: 't2s', answers: { q1: 8 }, score10: 8, at: new Date() }), true);
   await t('Öğrenci SORUMLUYU öğretmen değerlendirmesinde HEDEF alamaz (s2t)', setDoc(doc(as('10202601@ogrenci.aat'), 'evalResponses/HF2_2026-11-02_10202601_96202601'), { formId: 'HF2', period: '2026-11-02', raterNo: '10202601', raterRole: 'student', targetNo: '96202601', targetName: 'B', area: 'tiyatro', classId: '', academy: 'aat', direction: 's2t', answers: { q1: 8 }, score10: 8, at: new Date() }), false);
   await t('Öğrenci sıradan öğretmeni değerlendirebilir (s2t)', setDoc(doc(as('10202601@ogrenci.aat'), 'evalResponses/HF2_2026-11-02_10202601_11202601'), { formId: 'HF2', period: '2026-11-02', raterNo: '10202601', raterRole: 'student', targetNo: '11202601', targetName: 'M', area: 'tiyatro', classId: '', academy: 'aat', direction: 's2t', answers: { q1: 8 }, score10: 8, at: new Date() }), true);
-  await t('Öğretmen bölüm sorumlusuna mesaj yazar (toRole head)', addDoc(collection(teacher, 'messages'), { fromType: 'teacher', senderId: 'T2', recipientId: 'head', toRole: 'head', toArea: 'tiyatro', recipientNo: null, recipientGroup: null, subject: 's', body: 'b' }), true);
+  await t('Öğretmen bölüm sorumlusuna mesaj yazar (toRole head)', addDoc(collection(teacher, 'messages'), { fromType: 'teacher', fromId: 'T2', senderId: 'T2', recipientId: 'head', toRole: 'head', toArea: 'tiyatro', recipientNo: null, recipientGroup: null, subject: 's', body: 'b' }), true);
   // Çocuk akademisi sorumlusu Öğrenci İşleri tarafından çocuk akademisine bağlanınca (idx_kidstaff) öğretmen gibi çalışır
   await t('Çocuk sorumlusu BAĞLANMADAN çocuk yoklaması yazamaz', addDoc(collection(as('96202604@ogretmen.aat'), 'kidAttendance'), { kidId: 'K3', type: 'in' }), false);
   await env.withSecurityRulesDisabled(async c => { await setDoc(doc(c.firestore(), 'idx_kidstaff/96202604'), { no: '96202604' }); });

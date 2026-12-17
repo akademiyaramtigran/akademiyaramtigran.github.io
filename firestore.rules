@@ -592,11 +592,21 @@ service cloud.firestore {
         && request.resource.data.get('posts', []).size() <= 1000;
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
+    function teacherMsgOk(d) {
+      return d.get('fromType', '') == 'teacher'
+        && string(d.get('fromId', '')) != ''
+        && string(d.get('senderId', '')) == string(d.get('fromId', ''))
+        && string(get(/databases/$(database)/documents/teachers/$(string(d.get('fromId', '')))).data.get('no', '')) == prefix()
+        && d.get('recipientGroup', null) == null
+        && string(d.get('body', '')).size() <= 5000
+        && string(d.get('subject', '')).size() <= 300;
+    }
     match /messages/{id} {
       allow read: if isStaff()
         || (isStudent() && (resource.data.get('recipientNo', '') == prefix() || studentGroup(resource.data)
             || resource.data.get('fromNo', '') == prefix()));
-      allow create: if staffW()
+      // Sıradan öğretmen: yalnız KENDİ adına (fromId → kendi öğretmen kaydı), tek alıcıya (grup yok); yönetici / sorumlu / öğrenci adına yazamaz
+      allow create: if (staffW() && !isTeacherLvl())
         || (headLvl() && headMsgOk(request.resource.data))
         || headStudentMsgOk(request.resource.data)
         || headTeacherMsgOk(request.resource.data)
@@ -611,7 +621,8 @@ service cloud.firestore {
                 || (!('fromNo' in request.resource.data) && request.resource.data.get('anonymous', false) == true
                     && request.resource.data.get('fromId', null) == null))
             && string(request.resource.data.get('body', '')).size() <= 5000
-            && string(request.resource.data.get('subject', '')).size() <= 300);
+            && string(request.resource.data.get('subject', '')).size() <= 300)
+        || (isTeacherLvl() && teacherMsgOk(request.resource.data));
       allow update: if staffW()
         || ((headLvl() || (isStudent() && resource.data.get('recipientNo', '') == prefix()))
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt']));
