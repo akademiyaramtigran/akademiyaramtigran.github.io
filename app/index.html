@@ -13223,6 +13223,7 @@ function StudentAttendanceReport({students,schedule,allSchedule,teachers,allTeac
   const clsDocs=useClassDocs("classes");
   const leaves=useLeaves(true);
   const tf=useTeacherLessonFilter({students,teachers,schedule,allSchedule,allTeachers,clsDocs,docScope});
+  const termsR=useTerms();
   const [view,setView]=useState("lesson");
   const [clsF,setClsF]=useState("all"), [q,setQ]=useState("");
   const [openL,setOpenL]=useState(null), [detail,setDetail]=useState(null), [openS,setOpenS]=useState(null);
@@ -13251,10 +13252,17 @@ function StudentAttendanceReport({students,schedule,allSchedule,teachers,allTeac
     if(schedule&&!docScope&&!schedule.some(l=>String(l.id)===lid)) return null;
     if(d.teacherAbsent) why=W2("Ders nehat kirin (mamoste tunebû)","Lesson not held (teacher absent)");
     else if(!dvClosed(d)) why=W2("Ders nehatiye girtin — mamoste “Dersê biqedîne” bike (hîn nayê hesibandin)","Lesson not closed — the teacher must press “End lesson” (not counted yet)");
-    else if(docScope&&!docScope.has(lid)) why=W2("Ders ne ya vê rapora giştî ye","Lesson is outside this report's scope");
-    else if(!tf.docOk(d)) why=W2("Ders di mamoste/ders hilbijartina jorîn de tune","Lesson is not in the selected teacher/lesson filter");
+    else if(!tf.docOk(d)) return null;   // seçilen öğretmen / ders / rapor kapsamı dışı: bilerek sayılmaz, uyarı gerekmez
     else if(!Object.entries(d.records).some(([sid,v])=>stById.get(String(sid))&&["on","late","off","leave"].includes(v))) why=W2("Xwendekarên di vê yoklamayê de ne di lîsteya vê raporê de ne (beşeke din / atolye)","The students in this record are not in this report's student list (other department / workshop)");
     return why?{id:lid+"-"+d.date,name:(ls&&ls.name)||d.lessonName||lid,date:d.date,taken:d.takenBy||d.teacherName||"",why}:null; }).filter(Boolean).sort((a,b)=>b.date.localeCompare(a.date));
+  // Yoklaması hiç girilmemiş (ne yoklama ne "ders yapılmadı") program oturumları: bugüne kadar, seçili öğretmen/ders süzgecine göre
+  const noEntry=(()=>{ if(!schedule) return []; const yd=new Date(); yd.setDate(yd.getDate()-1); const yday=ymdLocal(yd); const to2=to<yday?to:yday; if(to2<from) return [];
+    const have=new Set((att||[]).filter(d=>d.teacherAbsent||(d.records&&Object.keys(d.records).length)).map(d=>String(d.lessonId)+"-"+d.date)); const out=[];
+    (schedule||[]).forEach(l=>{ if(l.id==null||!tf.docOk({lessonId:l.id})) return;
+      const c0=l.createdAt&&l.createdAt.toDate?ymdLocal(l.createdAt.toDate()):"";
+      lessonDates(l,termsR,c0>from?c0:from,to2).forEach(dt=>{ if(have.has(String(l.id)+"-"+dt)) return;
+        out.push({id:l.id+"-"+dt,name:l.name||String(l.id),date:dt,teacher:l.teacherName||l.guestTeacher||""}); }); });
+    return out.sort((a,b)=>b.date.localeCompare(a.date)||a.name.localeCompare(b.name)); })();
   // Öğrencilere göre
   const tally=attTally(docs);
   const clsObj=clsF==="all"?null:clsDocs.find(d=>d.id===clsF);
@@ -13348,6 +13356,11 @@ function StudentAttendanceReport({students,schedule,allSchedule,teachers,allTeac
         <summary style={{cursor:"pointer",fontSize:13,fontWeight:700,color:"#b45309"}}>⚠ {skipped.length} {W2("yoklama di vê raporê de nehat hesibandin","attendance records were not counted in this report")}</summary>
         {skipped.map(x=>(<div key={x.id} data-rw-skip={x.id} style={{fontSize:12.5,padding:"6px 0",borderTop:"1px solid var(--border2)",color:"var(--text)"}}>
           <b>{x.name}</b> · {fmtDateTx(x.date)}{x.taken?" · "+x.taken:""}<div style={{color:"var(--text2)"}}>{x.why}</div></div>))}
+      </details>}
+      {noEntry.length>0&&<details data-rw-noentry={noEntry.length} style={{marginTop:10,background:"var(--surface)",border:"1px solid #b42318",borderRadius:12,padding:"8px 12px"}}>
+        <summary style={{cursor:"pointer",fontSize:13,fontWeight:700,color:"#b42318"}}>🚫 {noEntry.length} {W2("ders hîn amadebûna wan nehatiye girtin","lessons have no attendance entered yet")}</summary>
+        {noEntry.map(x=>(<div key={x.id} data-rw-noent={x.id} style={{fontSize:12.5,padding:"6px 0",borderTop:"1px solid var(--border2)",color:"var(--text)"}}>
+          <b>{x.name}</b> · {fmtDateTx(x.date)}{x.teacher?" · 👩‍🏫 "+x.teacher:""}</div>))}
       </details>}
     </>}
     {att!==null&&view==="student"&&<>
