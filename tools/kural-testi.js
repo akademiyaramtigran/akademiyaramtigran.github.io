@@ -367,6 +367,9 @@ const { ref, uploadString, uploadBytes, getBytes, listAll } = require('firebase/
     await t('Öğretmen sahte senderId ile yazamaz', addDoc(collection(tc, 'messages'), tm({ senderId: 'admin' })), false);
     await t('Öğretmen tüm öğrencilere GRUP mesajı gönderemez', addDoc(collection(tc, 'messages'), tm({ recipientGroup: 'allStudents', recipientNo: null })), false);
     await t('Öğretmen fromType="student" sahteciliği yapamaz', addDoc(collection(tc, 'messages'), tm({ fromType: 'student' })), false);
+    await t('Öğretmen başkasının mesajının METNİNİ değiştiremez', updateDoc(doc(tc, 'messages/M2'), { subject: 'değişti' }), false);
+    await t('Öğretmen mesajı okundu işaretleyebilir', updateDoc(doc(tc, 'messages/M2'), { read: true }), true);
+    await t('Öğretmen sistemdeki mesajı SİLEMEZ', deleteDoc(doc(tc, 'messages/M2')), false);
     await t('Öğretmen aşırı uzun mesaj yazamaz', addDoc(collection(tc, 'messages'), tm({ body: 'x'.repeat(6000) })), false); }
   await t('Öğrenci yönetime geri bildirim gönderir', addDoc(collection(student, 'messages'), { fromType: 'student', fromNo: '10202601', toRole: 'admin', subject: 's', body: 'b' }), true);
   await t('Öğrenci İSİMSİZ geri bildirim gönderir', addDoc(collection(student, 'messages'), { fromType: 'student', anonymous: true, fromId: null, toRole: 'admin', subject: 's', body: 'b' }), true);
@@ -376,6 +379,8 @@ const { ref, uploadString, uploadBytes, getBytes, listAll } = require('firebase/
   await t('Öğrenci başka öğrencinin mesajını SİLEMEZ', deleteDoc(doc(student, 'messages/M3')), false);
   await t('Öğrenci kendi mesajını okundu işaretler', updateDoc(doc(student, 'messages/M2'), { read: true }), true);
   await t('Öğrenci başkasının cihaz kaydını DEĞİŞTİREMEZ', setDoc(doc(student, 'devices/10202602'), { no: 'x' }), false);
+  await t('Öğretmen öğrencinin cihaz kilidini SİLEMEZ', deleteDoc(doc(as('11202601@ogretmen.aat'), 'devices/10202602')), false);
+  await t('Öğretmen kendi cihaz kaydını yazar', setDoc(doc(as('11202601@ogretmen.aat'), 'devices/11202601'), { no: '11202601' }), true);
   await t('Öğrenci kendi cihaz kaydını yazar', setDoc(doc(student, 'devices/10202601'), { no: '10202601' }), true);
   await t('Öğrenci başkalarının istatistiklerini OKUYAMAZ', getDocs(collection(student, 'studentStats')), false);
   // Site
