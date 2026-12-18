@@ -491,7 +491,7 @@
   // Yerel testte (?emu=1) Storage emülatörüne bağlanır. Hata → istisna fırlatır (çağıran uyarı gösterir).
   let _attStorage = null;
   async function uploadAttachment(file, onProgress) {
-    const mod = await _withTimeout(import("https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js"), 10000);
+    const mod = await _withTimeout(import("https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js"), 25000);
     const { getStorage, connectStorageEmulator, ref: sRef, uploadBytesResumable, getDownloadURL } = mod;
     if (!_attStorage) { _attStorage = getStorage(); if (EMU) connectStorageEmulator(_attStorage, "127.0.0.1", 9199); }
     const u = auth.currentUser; if (!u) throw new Error("auth");
@@ -500,14 +500,14 @@
     await new Promise((resolve, reject) => {
       const task = uploadBytesResumable(r, file, { contentType: file.type });
       let lastBytes = -1, lastTick = Date.now();
-      const watchdog = setInterval(() => { if (Date.now() - lastTick > 30000) { clearInterval(watchdog); try { task.cancel(); } catch(_){} reject(new Error("storage-stall")); } }, 5000);
+      const watchdog = setInterval(() => { if (Date.now() - lastTick > 60000) { clearInterval(watchdog); try { task.cancel(); } catch(_){} reject(new Error("storage-stall")); } }, 5000);
       task.on("state_changed",
         st => { if (st.bytesTransferred !== lastBytes) { lastBytes = st.bytesTransferred; lastTick = Date.now(); }
           if (onProgress && st.totalBytes) onProgress(Math.round(st.bytesTransferred / st.totalBytes * 100)); },
         err => { clearInterval(watchdog); reject(err); },
         () => { clearInterval(watchdog); resolve(); });
     });
-    return await _withTimeout(getDownloadURL(r), 10000);
+    return await _withTimeout(getDownloadURL(r), 30000);
   }
 
   // ── Üyelik dizini (güvenlik) ─────────────────────────────────────────
@@ -9743,7 +9743,7 @@ async function uploadAttachFiles(fileList,toast,lang,onBusy){
       if(onBusy) onBusy(f0.name,0);
       const url=await F.uploadAttachment(typed,pc=>onBusy&&onBusy(f0.name,pc));
       out.push({id:Date.now()+Math.random(),name:String(f0.name).slice(0,120),size:attSize(typed.size),type:isImg?"image":"file",url,preview:isImg?url:null});
-    }catch(e){ toast("❌ "+f0.name+" — "+W2("Nehat barkirin, dîsa biceribîne","Upload failed, try again"),6000); }
+    }catch(e){ toast("❌ "+f0.name+" — "+W2("Nehat barkirin, dîsa biceribîne","Upload failed, try again")+" ("+((e&&(e.code||e.message))||"?")+")",9000); }
   }
   if(onBusy) onBusy(null);
   return out;
