@@ -4254,11 +4254,11 @@ function Toast({msg}){
   if(!msg) return null;
   return(
     <div className="fade-in" style={{
-      position:"fixed",bottom:92,left:"50%",transform:"translateX(-50%)",
+      position:"fixed",bottom:92,left:16,right:16,margin:"0 auto",
       background:"rgba(15,14,23,.92)",backdropFilter:"blur(12px)",
       color:"#fff",fontSize:13,fontWeight:600,
       padding:"11px 20px",borderRadius:24,zIndex:500,
-      whiteSpace:"normal",overflowWrap:"anywhere",width:"max-content",maxWidth:"min(560px, calc(100vw - 32px))",boxSizing:"border-box",textAlign:"center",lineHeight:1.45,
+      whiteSpace:"normal",overflowWrap:"anywhere",width:"fit-content",maxWidth:"min(560px, calc(100vw - 32px))",boxSizing:"border-box",textAlign:"center",lineHeight:1.45,
       pointerEvents:"none",
       border:"1px solid rgba(255,255,255,.1)",
       boxShadow:"0 8px 32px rgba(0,0,0,.3)"
@@ -19475,7 +19475,7 @@ function App(){
       {annPopup&&(
         <div className="fade-in" style={{
           position:"fixed",top:"calc(env(safe-area-inset-top,0px) + 12px)",
-          left:"50%",transform:"translateX(-50%)",
+          left:0,right:0,margin:"0 auto",
           width:"calc(100% - 32px)",maxWidth:400,
           background:"linear-gradient(135deg,#0f2f38ee,#0f2f38ee)",
           backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",
