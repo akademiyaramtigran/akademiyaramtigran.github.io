@@ -9704,31 +9704,6 @@ function KidLessonSheet({cls,kteach,lang,toast,onClose,lesson=null}){
     </Sheet>);
 }
 
-// Öğretmen: "Sınıflarım" — sınıf öğretmeni olduğu sınıflar ve öğrencileri
-function MyClassesCard({teacherNo,students,lang}){
-  const W2=(ku,en)=>lang==="en"?en:K(ku);
-  const docs=useClassDocs("classes",!!teacherNo);
-  const [open,setOpen]=useState(null);
-  const mine=docs.filter(d=>d.kind&&d.status!=="closed"&&(d.teacherNos||[]).map(String).includes(String(teacherNo)))
-    .sort((a,b)=>String(a.kind).localeCompare(String(b.kind))||String(a.area||"").localeCompare(String(b.area||""))||String(a.name||"").localeCompare(String(b.name||"")));
-  if(!mine.length) return null;
-  return(
-    <div style={{background:"var(--surface)",borderRadius:12,padding:"11px 14px",marginBottom:12,border:"1px solid rgba(15,23,42,.08)"}}>
-      <div style={{fontSize:13,fontWeight:700,color:"var(--text)",marginBottom:6}}>🏫 {W2("Sinifên Min","My Classes")}</div>
-      {mine.map(d=>{
-        const ms=(students||[]).filter(s=>!s.isAdmin&&inClass(d,s.no)).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
-        const isOpen=open===d.id;
-        return(
-          <div key={d.id} style={{borderTop:"1px solid var(--border2)",padding:"7px 0"}}>
-            <div onClick={()=>setOpen(isOpen?null:d.id)} style={{display:"flex",justifyContent:"space-between",gap:8,cursor:"pointer",fontSize:12.5,color:"var(--text)",fontWeight:600}}>
-              <span>{isOpen?"▾":"▸"} {classLabel(d,lang)}</span>
-              <span style={{fontSize:11,color:"var(--text2)"}}>{ms.length} {W2("xwendekar","students")}</span>
-            </div>
-            {isOpen&&<div style={{marginTop:6,fontSize:12,color:"var(--text2)",lineHeight:1.7}}>{ms.map(m=><div key={m.no}>• {m.name} <span style={{fontFamily:"monospace"}}>#{m.no}</span>{d.kind!=="area"?" · "+areaName(m.area,lang):""}</div>)}</div>}
-          </div>);})}
-    </div>);
-}
-
 // ══════════════════════════════════════════════════════════════════════
 //  SINIF PAYLAŞIMLARI — öğretmen kendi sınıflarına duyuru / ödev / belge gönderir
 //   classPosts/{id}: {classId, area, level, type:"duyuru"|"odev"|"belge", title, body,
@@ -10210,14 +10185,6 @@ function ZarokAdminPanel({lang,toast,user,mode="manage"}){
   async function mailCreds(name,email,no,pass){
     if(!email||!pass) return false;
     try{ await sendCredsEmail(name,email,no,pass); return true; }catch(_){ return false; }
-  }
-  async function createGuardian(d){
-    const {no,pass}=await makeAccount(guards.map(x=>x.no),"9"+yr,"guardian");
-    const g={no,name:(d.guardianName||d.name||"").trim(),phone:d.phone||"",phone2:d.phone2||"",email:(d.email||"").trim(),relation:d.relation||""};
-    await F.setDoc(F.doc(F.db,"guardians",no),{...g,createdAt:F.serverTimestamp()});
-    await F.setDoc(F.doc(F.db,"idx_guardians",no),{no,updatedAt:F.serverTimestamp()});
-    const mailed=await mailCreds(g.name,g.email,no,pass);
-    return {...g,pass,mailed};
   }
   // Yeni çocuk + VELİ GİRİŞİ: öğrenci hesabı gibi — giriş numarası çocuğun numarasıdır (veli o numara + şifre ile girer); veli adı / telefon istenmez
   async function createKidWithLogin(d,extra,usedSet){
@@ -18900,7 +18867,6 @@ function useNotifications(){
 /* ─── SETTINGS SHEET ─────────────────────────────────────────────────────── */
 function SettingsSheet({open, onClose, dark, onThemeToggle, lang, rawLang, setLang, t, onLegal, networkInfo, battery, toast}){
   const {permission,requestPermission}=useNotifications();
-  const [installing,setInstalling]=useState(false);
   const [swStatus,setSwStatus]=useState("unknown");
   
   useEffect(()=>{
@@ -18935,19 +18901,6 @@ function SettingsSheet({open, onClose, dark, onThemeToggle, lang, rawLang, setLa
     }
   }
   
-  async function handleInstall(){
-    if(window._pwaInstallPrompt){
-      setInstalling(true);
-      window._pwaInstallPrompt.prompt();
-      const choice = await window._pwaInstallPrompt.userChoice;
-      setInstalling(false);
-      if(choice.outcome==="accepted") toast(lang==="en"?"✓ App installed!":K("✓ Sepet hate sazkirin!"));
-    } else if(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches){
-      toast(lang==="en"?"✓ App is already installed":K("✓ Sepet berê hatiye sazkirin"));
-    } else {
-      toast(lang==="en"?"📲 Open in browser → Share → Add to Home Screen":K("📲 Geroka veke → Parve bike → Li ekranê zêde bike"), 5000);
-    }
-  }
   
   
   const settingRow=(icon,title,sub,right,onClick)=>(

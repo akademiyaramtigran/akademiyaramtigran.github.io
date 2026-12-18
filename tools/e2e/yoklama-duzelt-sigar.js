@@ -26,7 +26,7 @@ async function routes(ctx) {
   });
 }
 (async () => {
-  const gun = ['Yekşem','Dûşem','Sêşem','Çarşem','Pêncşem','În','Şemî'][new Date().getDay()];
+  const gun = ['Yekşem','Dûşem','Sêşem','Çarşem','Pêncşem','Înî','Şemî'][new Date().getDay()];
   await put('idx_staff/50202601', { no: '50202601', lvl: 'teacher' });
   await put('teachers/T50', { id: 'T50', no: '50202601', name: 'Mamoste Şano', area: 'tiyatro' });
   await signUp('50202601@ogretmen.aat', 'Tea12345');

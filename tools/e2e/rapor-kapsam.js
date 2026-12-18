@@ -128,10 +128,10 @@ async function routes(ctx) {
   const gp = await login('96000002', 'Head1234');
   await go(gp, 'reports');
   await devStu(gp);
-  ok('Genel sorumlu: genel sınıfın öğrencileri (Rojîn, Jîyan) var, Baran yok', (await pct(gp, '20202601')) !== null && (await pct(gp, '20202603')) !== null && (await pct(gp, '20202602')) === null);
-  ok('Genel sorumlu: devam yalnız genel dersten (Rojîn %100, Jîyan %0; bölüm dersi sayılmaz)', (await pct(gp, '20202601')) === '100%' && (await pct(gp, '20202603')) === '0%', (await pct(gp, '20202601')) + ' / ' + (await pct(gp, '20202603')));
+  ok('Genel sorumlu (tüm alanlar): Rojîn, Baran, Jîyan üçü de raporda', (await pct(gp, '20202601')) !== null && (await pct(gp, '20202603')) !== null && (await pct(gp, '20202602')) !== null);
+  ok('Genel sorumlu (tüm alanlar): devam bölüm derslerini de sayar (Rojîn %50, Jîyan %25)', (await pct(gp, '20202601')) === '50%' && (await pct(gp, '20202603')) === '25%', (await pct(gp, '20202601')) + ' / ' + (await pct(gp, '20202603')));
   const gOpts = await gp.evaluate(() => [...document.querySelector('[data-rep-teacher]').options].map(o => o.value));
-  ok('Genel sorumlu: genel derse giren başka bölüm öğretmeni (Şano) listede, müzik hocası yok', gOpts.includes('50202601') && !gOpts.includes('50202603'), JSON.stringify(gOpts));
+  ok('Genel sorumlu (tüm alanlar): öğretmen seçeneklerinde Şano ve müzik hocası ikisi de var', gOpts.includes('50202601') && gOpts.includes('50202603'), JSON.stringify(gOpts));
   await rwc(gp, '[data-rw-type="eval"]', '[data-rw-who="student"]'); await gp.waitForTimeout(800);
   const gEv = await gp.evaluate(() => [...document.querySelectorAll('[data-eval-row]')].map(e => e.dataset.evalRow).sort());
   ok('Genel sorumlu: genel dersin değerlendirmelerinde tüm genel sınıf öğrencileri (Rojîn + Jîyan)', gEv.includes('20202601') && gEv.includes('20202603'), JSON.stringify(gEv));
