@@ -35,6 +35,7 @@ async function routes(ctx) {
     await put('idx_students/' + no, { no }); await put('students/S' + i, { no, name, area: 'tiyatro', fireId: 'S' + i, id: 100 + i }); await signUp(no + '@ogrenci.aat', 'Stu12345'); }
   await put('classes/A1', { kind: 'area', name: '1. Sînif', area: 'tiyatro', studentNos: ['20202601', '20202602'], teacherNos: ['50202601'], teacherNames: ['Mamoste Şano'] });
   const hp = (title, dueAt, extra) => ({ classId: 'A1', area: 'tiyatro', className: '1. Sînif', type: 'odev', title, body: '', due: '2026-12-31', files: [], teacherNo: '50202601', teacherName: 'Mamoste Şano', priv: false, createdAt: new Date(), dueAt, ...(extra || {}) });
+  await put('schedule/L1', { id: 11, fireId: 'L1', classId: 'A1', area: 'tiyatro', name: 'Şano 1', lessonType: 'main', day: 'Dûşem', start: '09:00', end: '10:00', teacherNo: '50202601', teacherName: 'Mamoste Şano' });
   await put('classPosts/HP1', hp('Erka Vekirî', day(1), { allowLate: false }));
   await put('classPosts/HP2', hp('Erka Qediyayî', day(-1), { allowLate: false }));
   await put('classPosts/HP3', hp('Erka Dereng', day(-1), { allowLate: true }));
@@ -80,6 +81,16 @@ async function routes(ctx) {
   await s1.evaluate(() => [...document.querySelectorAll('button')].filter(x => x.offsetParent && /Bişîne/.test(x.textContent)).pop().click()); await s1.waitForTimeout(2500);
   const msgs = (await list('messages')).map(fv);
   ok('Mesaj kaydında video eki (attachments) var', msgs.some(m => m.subject === 'Ek denemesi' && Array.isArray(m.attachments) && m.attachments.length === 1), JSON.stringify(msgs.map(m => m.subject)));
+  // Öğrenci → öğretmen mesajı: video + belge eki
+  await goA(s1, 'messages'); await s1.waitForTimeout(1500);
+  await s1.click('[data-new-tmsg]'); await s1.waitForTimeout(500);
+  await s1.selectOption('[data-tmsg-to]', '50202601');
+  const pdfF = { name: 'odev-notu.pdf', mimeType: 'application/pdf', buffer: Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(2048, 32)]) };
+  await s1.locator('[data-tmsg-attach] input[type=file]').setInputFiles([mp4, pdfF]); await s1.waitForTimeout(4000);
+  await s1.locator('input[maxlength="300"]').fill('Mamosteye video'); await s1.locator('textarea').fill('Videoyu ve notu ekledim');
+  await s1.evaluate(() => document.querySelector('[data-tmsg-send]').click()); await s1.waitForTimeout(2500);
+  const tm = (await list('messages')).map(fv).find(m => m.subject === 'Mamosteye video');
+  ok('Öğrenci → öğretmen mesajında video + belge eki gider', tm && Array.isArray(tm.attachments) && tm.attachments.length === 2 && tm.toTeacherNo === '50202601', JSON.stringify(tm && tm.attachments && tm.attachments.length));
   await s1.locator('input[type=checkbox]').first().evaluate(e => e.click()).catch(() => {});
   await s1.context().close();
 
