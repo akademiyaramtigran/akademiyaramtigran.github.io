@@ -571,6 +571,36 @@ exports.attObjectionToMessages = onDocumentCreated("attObjections/{id}", async (
 });
 
 // ── Haftalık temizlik: Pazar 03:17 (İstanbul) — eski QR oturumları/kodları/okutmaları, eski ders ve kapı kayıtları ──
+// Ödev süresi bitince ödevi veren öğretmene TOPLU özet bildirimi: "X teslim, Y teslim etmedi". Her ödev için bir kez (summarySent);
+// son 7 günün süresi dolmuş ödevleri taranır (sunucu kapalı kalsa da kaçmaz). Sonradan gelen geç teslimler için ikinci bildirim gitmez.
+const HW_TX = {
+  ku: (t, a, b) => ({ title: "📝 Dema erkê qediya", body: cut(t, 60) + " — " + a + " teslîm kirin, " + b + " teslîm nekirin" }),
+  tr: (t, a, b) => ({ title: "📝 Ödev süresi doldu", body: cut(t, 60) + " — " + a + " kişi teslim etti, " + b + " kişi etmedi" }),
+  en: (t, a, b) => ({ title: "📝 Homework due date passed", body: cut(t, 60) + " — " + a + " submitted, " + b + " did not" }),
+};
+async function hwSummarySweep(db, nowMs) {
+  const from = new Date(nowMs - 7 * 86400000), to = new Date(nowMs);
+  const sn = await db.collection("classPosts").where("dueAt", ">=", from).where("dueAt", "<=", to).get();
+  let n = 0;
+  for (const d of sn.docs) {
+    const p = d.data(); if (p.type !== "odev" || p.summarySent === true || !p.teacherNo) continue;
+    // Bir kez sahiplen (iki tarama aynı anda çalışırsa çift bildirim olmasın)
+    const own = await db.runTransaction(async (tx) => { const x = await tx.get(d.ref); if (!x.exists || x.get("summarySent") === true) return false; tx.update(d.ref, { summarySent: true }); return true; });
+    if (!own) continue;
+    let nos = Array.isArray(p.studentNos) && p.studentNos.length ? p.studentNos.map(String) : null;
+    if (!nos) { const c = await db.collection("classes").doc(String(p.classId || "_")).get(); nos = c.exists ? (c.get("studentNos") || []).map(String) : []; }
+    const subs = await db.collection("classPostSubs").where("postId", "==", d.id).get();
+    const done = new Set(subs.docs.map(x => String(x.get("studentNo"))));
+    const total = nos.length, submitted = nos.filter(x => done.has(x)).length, missing = total - submitted;
+    await d.ref.update({ summary: { submitted, missing, total, at: FieldValue.serverTimestamp() } }).catch(() => {});
+    const docs = (await tokens("aat", "no", p.teacherNo)).filter(t => ["teacher", "head", "registrar", "admin"].includes(t.get("role")));
+    if (docs.length) await push(docs, l => (HW_TX[l] || HW_TX.ku)(p.title || "", submitted, missing), "/app/", "aat-hw-" + d.id);
+    n++;
+  }
+  return n;
+}
+exports.hwSummarySweep = onSchedule({ schedule: "every 15 minutes", timeZone: "Europe/Istanbul" }, async () => { await hwSummarySweep(admin.firestore(), Date.now()); });
+
 const { weeklyCleanupRun } = require("./temizlik");
 exports.weeklyCleanup = onSchedule({ schedule: "17 3 * * 0", timeZone: "Europe/Istanbul" }, async () => {
   const r = await weeklyCleanupRun(admin.firestore(), Date.now());
