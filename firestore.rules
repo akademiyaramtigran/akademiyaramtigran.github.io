@@ -320,8 +320,45 @@ service cloud.firestore {
         || (isStudent() && (resource.data.get('priv', true) == false || prefix() in resource.data.get('studentNos', [])));
       allow create: if headClassPostOk() || (isRegistrar() || (tchW() && classPostOk('classes', 'schedule')))
         && request.resource.data.get('priv', false) == ('studentNos' in request.resource.data);
-      allow update: if isRegistrar();
+      // Ödevi veren öğretmen yalnız "geç teslime izin ver" (allowLate) işaretini değiştirebilir
+      allow update: if isRegistrar()
+        || (isStaff() && resource.data.get('teacherNo', '') == prefix()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['allowLate']) && request.resource.data.get('allowLate', false) is bool);
       allow delete: if isRegistrar() || (isStaff() && resource.data.teacherNo == prefix());
+    }
+    // Ödev teslimleri: classPostSubs/{ödevId}_{öğrenciNo} — öğrenci YALNIZ kendi teslimini yazar (süre içinde; süre bitince yalnız ödevi veren
+    // öğretmen "geç teslime izin ver" demişse); ödevi veren öğretmen (ve sorumlular) okur.
+    function subWindowOk(post, t) {
+      return post.get('dueAt', null) == null || t <= post.dueAt || post.get('allowLate', false) == true;
+    }
+    function subShapeOk(d, post, pid) {
+      return d.keys().hasOnly(['postId', 'classId', 'teacherNo', 'studentNo', 'studentName', 'text', 'files', 'submittedAt', 'updatedAt', 'late'])
+        && d.postId == pid && d.studentNo == prefix() && d.classId == post.classId && d.teacherNo == post.teacherNo
+        && d.get('text', '') is string && d.get('text', '').size() <= 2000
+        && d.get('files', []) is list && d.get('files', []).size() <= 5
+        && d.get('late', false) == (post.get('dueAt', null) != null && request.time > post.dueAt);
+    }
+    function subStudentOk(post) {
+      return post.type == 'odev' && isStudent()
+        && ((post.get('priv', false) == false && prefix() in get(clsDoc('classes', post.classId)).data.get('studentNos', []))
+            || prefix() in post.get('studentNos', []));
+    }
+    match /classPostSubs/{id} {
+      // Öğrenci: belge kimliği {ödevId}_{kendiNo} olan kaydı (henüz yoksa da: dinleyici başlarken) okur; teslim kimliği yazarken zorunlu kılınır
+      allow read: if (isStudent() && id.matches('.*_' + prefix()))
+        || (isStaff() && (resource.data.get('teacherNo', '') == prefix() || !isTeacherLvl()));
+      allow create: if isStudent() && id == request.resource.data.get('postId', '') + '_' + prefix()
+        && subStudentOk(get(/databases/$(database)/documents/classPosts/$(request.resource.data.postId)).data)
+        && subWindowOk(get(/databases/$(database)/documents/classPosts/$(request.resource.data.postId)).data, request.time)
+        && subShapeOk(request.resource.data, get(/databases/$(database)/documents/classPosts/$(request.resource.data.postId)).data, request.resource.data.postId)
+        && request.resource.data.submittedAt == request.time;
+      allow update: if isStudent() && resource.data.get('studentNo', '') == prefix()
+        && subWindowOk(get(/databases/$(database)/documents/classPosts/$(resource.data.postId)).data, request.time)
+        && subShapeOk(request.resource.data, get(/databases/$(database)/documents/classPosts/$(resource.data.postId)).data, resource.data.postId)
+        && request.resource.data.submittedAt == resource.data.submittedAt;
+      allow delete: if isRegistrar()
+        || (isStudent() && resource.data.get('studentNo', '') == prefix()
+            && subWindowOk(get(/databases/$(database)/documents/classPosts/$(resource.data.postId)).data, request.time));
     }
     // Duyuru: bölüm sorumlusu yalnızca KENDİ adıyla ve YALNIZCA kendi bölümüne
     function headAnnOk(d) {

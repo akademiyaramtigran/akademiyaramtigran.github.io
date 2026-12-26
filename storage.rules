@@ -65,21 +65,25 @@ service firebase.storage {
 
     // Mesaj ve ödev/belge ekleri: attachments/<yükleyenin uid>/<dosya>
     // Üyeler (personel + öğrenci) okur (bağlantı tahmin edilemez belirteç taşır); yalnızca giriş yapan
-    // KENDİ klasörüne yükler; dosya başına <20MB; görsel (SVG hariç), PDF, Word, Excel, PowerPoint, ses.
+    // KENDİ klasörüne yükler; dosya başına <20MB (video <1GB); görsel (SVG hariç), video, PDF, Word, Excel, PowerPoint, ses.
     function attachType() {
       return (request.resource.contentType.matches('image/(jpeg|png|webp|gif|heic|heif)'))
         || request.resource.contentType in ['application/pdf', 'application/msword', 'application/vnd.ms-excel', 'application/vnd.ms-powerpoint',
              'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
              'application/vnd.openxmlformats-officedocument.presentationml.presentation']
-        || request.resource.contentType.matches('audio/(mpeg|mp4|aac|ogg|wav|x-wav|webm|x-m4a|3gpp|amr)');
+        || request.resource.contentType.matches('audio/(mpeg|mp4|aac|ogg|wav|x-wav|webm|x-m4a|3gpp|amr)')
+        || isVideo();
     }
+    function isVideo() { return request.resource.contentType.matches('video/(mp4|quicktime|webm|x-m4v|3gpp)'); }
+    // Video ≤ 1 GB; diğer dosyalar < 20 MB
+    function attSizeOk() { return isVideo() ? request.resource.size < 1024 * 1024 * 1024 : request.resource.size < 20 * 1024 * 1024; }
     match /attachments/{uid}/{file} {
       // Yalnız bağlantısı bilinen dosya okunur; klasör LİSTELENEMEZ (başkalarının eklerini toplama yok)
       allow get:    if member();
       allow list:   if false;
       allow create: if member() && request.auth.uid == uid
-                    && request.resource.size < 20 * 1024 * 1024 && attachType();
+                    && attSizeOk() && attachType();
       allow delete: if (member() && request.auth.uid == uid) || isRegistrar();
     }
 
