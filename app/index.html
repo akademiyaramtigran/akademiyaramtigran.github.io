@@ -16604,6 +16604,7 @@ function StudentTeacherMessenger({student,teachers,lang,toast}){
   const W2=(ku,en)=>lang==="en"?en:K(ku);
   const [to,setTo]=useState(""); const [subject,setSubject]=useState(""); const [body,setBody]=useState(""); const [busy,setBusy]=useState(false);
   const [sent,setSent]=useState([]); const [open,setOpen]=useState(false);
+  const [files,setFiles]=useState([]); const fileRef=useRef(null); const attM=useAttachUpload(setFiles,toast,lang);
   useEffect(()=>{
     const F=window.__FB; if(!F||!F.isConfigured()||!student.no) return; let u=()=>{};
     try{ u=F.onSnapshot(F.query(F.collection(F.db,"messages"),F.where("fromNo","==",String(student.no))),
@@ -16614,13 +16615,15 @@ function StudentTeacherMessenger({student,teachers,lang,toast}){
     const t=teachers.find(x=>String(x.no)===String(to));
     if(!t){ toast("⚠ "+W2("Mamosteyekî hilbijêre","Choose a teacher")); return; }
     if(!subject.trim()||!body.trim()){ toast("⚠ "+W2("Sernav û peyam pêwîst in","Subject and message are required")); return; }
+    if(attM.busy){ toast("⏳ "+W2("Li benda barkirinê bimîne","Wait for the upload to finish")); return; }
     if(busy) return; setBusy(true);
     const now=new Date();
     try{
       await fbSave("message",{from:student.name||"",fromType:"student",fromNo:String(student.no||""),fromId:student.id,fromArea:student.area||"",
         toRole:"teacher",toTeacherNo:String(t.no),to:t.name||"",type:"private",subject:subject.trim().slice(0,300),body:body.trim().slice(0,5000),
-        time:ymdLocal(now)+" "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0"),read:false,isStudentFeedback:false});
-      toast("✅ "+W2("Peyam ji mamoste re hate şandin","Message sent to the teacher")); setSubject(""); setBody(""); setOpen(false);
+        time:ymdLocal(now)+" "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0"),read:false,isStudentFeedback:false,
+        ...(files.length?{attachments:files.map(f=>({name:f.name,size:f.size,type:f.type,url:f.url,preview:f.preview}))}:{})});
+      toast("✅ "+W2("Peyam ji mamoste re hate şandin","Message sent to the teacher")); setSubject(""); setBody(""); setFiles([]); setOpen(false);
     }catch(e){ toast("❌ "+((e&&e.message)||e)); }
     setBusy(false);
   }
@@ -16644,6 +16647,8 @@ function StudentTeacherMessenger({student,teachers,lang,toast}){
           </FieldWrap>
           <FieldWrap label={W2("Sernav","Subject")}><input value={subject} maxLength={300} onChange={e=>setSubject(e.target.value)} placeholder={W2("Sernav","Subject")} style={inputStyle}/></FieldWrap>
           <FieldWrap label={W2("Peyam","Message")}><textarea value={body} maxLength={5000} onChange={e=>setBody(e.target.value)} placeholder={W2("Peyama te…","Your message…")} style={{...inputStyle,minHeight:120,resize:"vertical",lineHeight:1.55}}/></FieldWrap>
+          <div data-tmsg-attach="1" style={{marginBottom:12}}><AttachBox lang={lang} label={W2("Wêne / vîdyo / pel zêde bike","Add photo / video / file")} files={files} busy={attM.busy} onPick={()=>fileRef.current&&fileRef.current.click()} onRemove={fid=>setFiles(x=>x.filter(f=>f.id!==fid))}/>
+            <input ref={fileRef} type="file" multiple accept={ATT_ACCEPT} style={{display:"none"}} onChange={attM.onChange}/></div>
           <button type="button" data-tmsg-send disabled={busy} onClick={send} className="c-btn">{busy?"…":<>{W2("Bişîne","Send")}<Ico n="send" size={18}/></>}</button>
           </>}
         </Card>)}
@@ -16660,6 +16665,7 @@ function StudentTeacherMessenger({student,teachers,lang,toast}){
                   {m.read&&<span className="c-tag ok">{W2("Hat xwendin","Read")}</span>}
                 </div>
                 <div style={{fontSize:13,color:"var(--text2)",whiteSpace:"pre-wrap",marginTop:2,lineHeight:1.45}}>{m.body}</div>
+                {(m.attachments||[]).length>0&&<div style={{fontSize:12,color:"var(--text2)",marginTop:4}}>📎 {(m.attachments||[]).map(a=>a.name).join(", ")}</div>}
                 <div style={{fontSize:12,color:"var(--text2)",marginTop:4}}>{m.time||""}</div>
               </div>
             </div>))}
