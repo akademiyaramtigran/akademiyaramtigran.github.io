@@ -14,6 +14,8 @@ const list = col => fetch(`${FS}/${col}?pageSize=100`, { headers: H }).then(r =>
 const signUp = (email, password) => fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=x', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) }).then(r => r.json());
 const LOCAL = { 'react.production.min.js': 'react/umd/react.production.min.js', 'react-dom.production.min.js': 'react-dom/umd/react-dom.production.min.js', 'babel.min.js': '@babel/standalone/babel.min.js' };
 async function routes(ctx) {
+  // Servis çalışanı kayıt edilmez: SW'nin kendi istekleri Playwright yönlendirmesine takılmaz (CDN yerine yerel dosya sunulur) — testler zamanlamadan etkilenmez
+  await ctx.addInitScript(() => { try { if (navigator.serviceWorker) navigator.serviceWorker.register = () => new Promise(() => {}); } catch (_) {} });
   await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, route => {
     const u = route.request().url();
     const m = u.match(/gstatic\.com\/firebasejs\/([\d.]+)\/(firebase-[a-z-]+\.js)$/);
@@ -36,6 +38,12 @@ async function routes(ctx) {
   await put('classes/A1', { kind: 'area', name: '1. Sînif', area: 'tiyatro', studentNos: ['20202601', '20202602'], teacherNos: ['50202601'], teacherNames: ['Mamoste Şano'] });
   const hp = (title, dueAt, extra) => ({ classId: 'A1', area: 'tiyatro', className: '1. Sînif', type: 'odev', title, body: '', due: '2026-12-31', files: [], teacherNo: '50202601', teacherName: 'Mamoste Şano', priv: false, createdAt: new Date(), dueAt, ...(extra || {}) });
   await put('schedule/L1', { id: 11, fireId: 'L1', classId: 'A1', area: 'tiyatro', name: 'Şano 1', lessonType: 'main', day: 'Dûşem', start: '09:00', end: '10:00', teacherNo: '50202601', teacherName: 'Mamoste Şano' });
+  // Bölüm sorumlusu olup ders veren öğretmen (Jehat Ekinci): öğrencinin mesaj listesinde çıkmalı, mesaj sorumlunun kutusuna gitmeli
+  await put('idx_staff/96202611', { no: '96202611', lvl: 'head', area: 'tiyatro' });
+  await put('teachers/TH', { id: 'TH', no: '96202611', name: 'Jehat Ekinci', isHead: true, area: 'tiyatro' });
+  await signUp('96202611@ogretmen.aat', 'Head1234');
+  await fetch(`${FS}/config/heads`, { method: 'PATCH', headers: H, body: JSON.stringify({ fields: { areas: { mapValue: { fields: { tiyatro: { mapValue: { fields: { name: { stringValue: 'Jehat Ekinci' }, no: { stringValue: '96202611' } } } } } } } } }) });
+  await put('schedule/L2', { id: 12, fireId: 'L2', classId: 'A1', area: 'tiyatro', name: 'Nivîskariya Şanoyê', lessonType: 'main', day: 'Sêşem', start: '09:00', end: '10:00', teacherNo: '96202611', teacherName: 'Jehat Ekinci' });
   await put('classPosts/HP1', hp('Erka Vekirî', day(1), { allowLate: false }));
   await put('classPosts/HP2', hp('Erka Qediyayî', day(-1), { allowLate: false }));
   await put('classPosts/HP3', hp('Erka Dereng', day(-1), { allowLate: true }));
@@ -91,8 +99,23 @@ async function routes(ctx) {
   await s1.evaluate(() => document.querySelector('[data-tmsg-send]').click()); await s1.waitForTimeout(2500);
   const tm = (await list('messages')).map(fv).find(m => m.subject === 'Mamosteye video');
   ok('Öğrenci → öğretmen mesajında video + belge eki gider', tm && Array.isArray(tm.attachments) && tm.attachments.length === 2 && tm.toTeacherNo === '50202601', JSON.stringify(tm && tm.attachments && tm.attachments.length));
+
+  // Bölüm sorumlusu olup ders veren öğretmen listede var; mesajı sorumlunun gelen kutusuna (toRole head + bölüm) gider
+  await s1.click('[data-new-tmsg]'); await s1.waitForTimeout(500);
+  const opts = await s1.evaluate(() => [...document.querySelectorAll('[data-tmsg-to] option')].map(o => o.value));
+  ok('Mesaj listesinde bölüm sorumlusu olan öğretmen de var (Jehat Ekinci)', opts.includes('96202611') && opts.includes('50202601'), JSON.stringify(opts));
+  await s1.selectOption('[data-tmsg-to]', '96202611');
+  await s1.locator('input[maxlength="300"]').fill('Sorumluya soru'); await s1.locator('textarea').fill('Ders hakkında');
+  await s1.evaluate(() => document.querySelector('[data-tmsg-send]').click()); await s1.waitForTimeout(2500);
+  const hm = (await list('messages')).map(fv).find(m => m.subject === 'Sorumluya soru');
+  ok('Sorumlu-öğretmene giden mesaj: toRole head + toArea tiyatro + toTeacherNo', hm && hm.toRole === 'head' && hm.toArea === 'tiyatro' && hm.toTeacherNo === '96202611', JSON.stringify(hm && [hm.toRole, hm.toArea, hm.toTeacherNo]));
   await s1.locator('input[type=checkbox]').first().evaluate(e => e.click()).catch(() => {});
   await s1.context().close();
+  // Bölüm sorumlusu (aynı zamanda öğretmen) mesajı kendi gelen kutusunda görür
+  const hp1 = await login('96202611', 'Head1234');
+  await goA(hp1, 'messages'); await hp1.waitForTimeout(2500);
+  ok('Jehat Ekinci (bölüm sorumlusu) öğrencinin mesajını gelen kutusunda görür', (await txt(hp1)).includes('Sorumluya soru'));
+  await hp1.context().close();
 
   // ── Öğretmen: teslim listesi + geç teslime izin
   const tp = await login('50202601', 'Tea12345');
