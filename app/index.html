@@ -16605,10 +16605,14 @@ function StudentTeacherMessenger({student,teachers,lang,toast}){
   const [to,setTo]=useState(""); const [subject,setSubject]=useState(""); const [body,setBody]=useState(""); const [busy,setBusy]=useState(false);
   const [sent,setSent]=useState([]); const [open,setOpen]=useState(false);
   const [files,setFiles]=useState([]); const fileRef=useRef(null); const attM=useAttachUpload(setFiles,toast,lang);
+  // Bölüm sorumlusu olup ders veren öğretmen: mesaj sorumlunun gelen kutusuna (toRole head + bölümü) gider; sıradan öğretmene toRole teacher
+  const [headArea,setHeadArea]=useState({});
+  useEffect(()=>{ const F=window.__FB; if(!F||!F.isConfigured()) return;
+    F.getDoc(F.doc(F.db,"config","heads")).then(d=>{ const a=d.exists()?(d.data().areas||{}):{}; const o={}; Object.entries(a).forEach(([k,v])=>{ if(v&&v.no) o[String(v.no)]=k; }); setHeadArea(o); }).catch(()=>{}); },[]);
   useEffect(()=>{
     const F=window.__FB; if(!F||!F.isConfigured()||!student.no) return; let u=()=>{};
     try{ u=F.onSnapshot(F.query(F.collection(F.db,"messages"),F.where("fromNo","==",String(student.no))),
-      sn=>setSent(sn.docs.map(d=>({...d.data(),fireId:d.id})).filter(m=>m.toRole==="teacher").sort((a,b)=>((b.createdAt&&b.createdAt.seconds)||9e9)-((a.createdAt&&a.createdAt.seconds)||9e9))),()=>{}); }catch(_){}
+      sn=>setSent(sn.docs.map(d=>({...d.data(),fireId:d.id})).filter(m=>!!m.toTeacherNo).sort((a,b)=>((b.createdAt&&b.createdAt.seconds)||9e9)-((a.createdAt&&a.createdAt.seconds)||9e9))),()=>{}); }catch(_){}
     return ()=>{ try{u();}catch(_){} };
   },[student.no]);
   async function send(){
@@ -16620,7 +16624,7 @@ function StudentTeacherMessenger({student,teachers,lang,toast}){
     const now=new Date();
     try{
       await fbSave("message",{from:student.name||"",fromType:"student",fromNo:String(student.no||""),fromId:student.id,fromArea:student.area||"",
-        toRole:"teacher",toTeacherNo:String(t.no),to:t.name||"",type:"private",subject:subject.trim().slice(0,300),body:body.trim().slice(0,5000),
+        toRole:headArea[String(t.no)]?"head":"teacher",...(headArea[String(t.no)]?{toArea:headArea[String(t.no)]}:{}),toTeacherNo:String(t.no),to:t.name||"",type:"private",subject:subject.trim().slice(0,300),body:body.trim().slice(0,5000),
         time:ymdLocal(now)+" "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0"),read:false,isStudentFeedback:false,
         ...(files.length?{attachments:files.map(f=>({name:f.name,size:f.size,type:f.type,url:f.url,preview:f.preview}))}:{})});
       toast("✅ "+W2("Peyam ji mamoste re hate şandin","Message sent to the teacher")); setSubject(""); setBody(""); setFiles([]); setOpen(false);
@@ -16968,7 +16972,8 @@ function StudentPanel({student,schedule,t,lang,toast,onLogout,onDataChange,onSet
   });
   // Öğretmen değerlendirmesi: YALNIZ bölüm sorumlusunun gönderdiği form (eski haftalık değerlendirme kaldırıldı)
   const headNos=useHeadNos();
-  const myTeachers=myTeachersOf(mySchedule,myClasses).filter(x=>!headNos.has(String(x.no)));
+  const myTeachersAll=myTeachersOf(mySchedule,myClasses);   // bölüm sorumlusu olup ders veren de dahil (mesaj için)
+  const myTeachers=myTeachersAll.filter(x=>!headNos.has(String(x.no)));
   const sEf=useEfFill({academy:"aat",dir:"s2t",raterNo:String(student.no||""),targetsFor:efStudentTargets(student,myTeachers)});
   const hasSEf=sEf.forms.length>0;
   const tevPending=hasSEf?sEf.pending:0;
@@ -17433,7 +17438,7 @@ function StudentPanel({student,schedule,t,lang,toast,onLogout,onDataChange,onSet
         {view==="messages"&&(
           <>
             <SectionHeader>💬 {lang==="en"?"My Messages":K("Peyamên Min")}</SectionHeader>
-            <StudentTeacherMessenger student={student} teachers={myTeachers} lang={lang} toast={toast}/>
+            <StudentTeacherMessenger student={student} teachers={myTeachersAll} lang={lang} toast={toast}/>
             {shownMessages.length===0?(
               <Card><div style={{textAlign:"center",padding:24,color:"var(--text2)",fontSize:13}}>
                 <div style={{fontSize:36,marginBottom:8}}>💬</div>
